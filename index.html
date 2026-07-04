@@ -1,0 +1,2173 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>外脳 — GAINOU</title>
+<style>
+/* ============================================================
+   外脳 GAINOU — 漂白ディストピア → サイバーバロック
+   三色制限: 無彩色ベース / 血肉の暗赤 / 聖性の鈍金
+   色はJSがCSS変数を書き換えて遷移させる(明度の重心のみ動く)
+   ============================================================ */
+:root{
+  --bg:#c9c6bf; --panel:#d6d3cb; --panel2:#cfccc4; --ink:#26241f;
+  --line:#8f8b81; --gold:#7a6430; --red:#7a1f1f; --dim:#4f4b43;
+  --ghost-noise:#1a1a1a;
+}
+*{ margin:0; padding:0; box-sizing:border-box; }
+html,body{ height:100%; overflow:hidden; }
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:"Yu Mincho","YuMincho","Hiragino Mincho ProN","MS PMincho",serif;
+  font-size:14px;
+  line-height:1.6;
+  transition:background-color 2s;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.num{ font-family:Consolas,"Courier New",monospace; }
+
+/* ---------- 全体レイアウト(本家踏襲: 左=託宣/記憶 中=世界球 右=購入) ---------- */
+#game{ display:flex; flex-direction:column; height:100%; }
+#ticker{
+  height:34px; flex:0 0 34px; overflow:hidden;
+  border-bottom:1px solid var(--line);
+  background:var(--panel);
+  display:flex; align-items:center; justify-content:center;
+  transition:background-color 2s, border-color 2s;
+  position:relative;
+}
+#tickerText{
+  white-space:nowrap; font-size:14px; letter-spacing:.08em; color:var(--ink);
+  opacity:0; transition:opacity 1.2s;
+}
+#tickerText.show{ opacity:1; }
+#main{ flex:1; display:flex; min-height:0; }
+
+#colLeft{ width:290px; flex:0 0 290px; border-right:1px solid var(--line); display:flex; flex-direction:column; overflow-y:auto; background:var(--panel2); transition:background-color 2s, border-color 2s;}
+#colCenter{ flex:1; position:relative; display:flex; flex-direction:column; align-items:center; min-width:0; }
+#colRight{ width:300px; flex:0 0 300px; border-left:1px solid var(--line); overflow-y:auto; background:var(--panel2); transition:background-color 2s, border-color 2s;}
+
+.panel{ border-bottom:1px solid var(--line); padding:10px 12px; transition:border-color 2s; position:relative; }
+.panel h3{
+  font-size:12px; font-weight:normal; letter-spacing:.35em; color:var(--gold);
+  margin-bottom:6px; text-align:center;
+}
+
+/* ---------- 聖堂化(UI増築) : ornLv 0-4 をbodyクラスで表現 ---------- */
+.orn{ display:none; position:absolute; color:var(--gold); font-size:11px; opacity:.55; pointer-events:none; letter-spacing:0;}
+.orn.tl{ top:1px; left:4px; } .orn.tr{ top:1px; right:4px; }
+.orn.bl{ bottom:1px; left:4px; } .orn.br{ bottom:1px; right:4px; }
+body.orn1 .orn.tl, body.orn1 .orn.tr{ display:block; }
+body.orn2 .orn{ display:block; }
+body.orn2 .panel{ box-shadow:inset 0 0 0 1px rgba(138,116,58,.14); }
+body.orn3 .panel{ box-shadow:inset 0 0 0 1px rgba(138,116,58,.25), inset 0 0 18px rgba(122,31,31,.10); }
+body.orn3 .orn{ font-size:13px; opacity:.8; }
+body.orn4 .panel{ box-shadow:inset 0 0 0 1px rgba(163,36,36,.30), inset 0 0 26px rgba(122,31,31,.22); }
+body.orn4 .orn{ font-size:15px; opacity:1; text-shadow:0 0 6px rgba(201,164,74,.6); }
+body.orn3 #ticker, body.orn4 #ticker{ box-shadow:inset 0 -1px 0 rgba(138,116,58,.4); }
+
+/* ---------- 託宣枠 ---------- */
+#oracleFrame{ text-align:center; padding-bottom:14px; }
+#protagCanvas{ width:168px; height:192px; image-rendering:pixelated; display:block; margin:4px auto 6px; }
+#oracleText{
+  min-height:64px; font-size:13px; padding:8px 10px; color:var(--ink);
+  border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+  display:flex; align-items:center; justify-content:center;
+  transition:opacity .8s, border-color 2s; opacity:0; letter-spacing:.06em;
+}
+#oracleText.show{ opacity:1; }
+#oracleText.lucid{ border-color:transparent; font-family:sans-serif; letter-spacing:0; color:var(--ink); }
+#oracleDeco{ font-size:10px; color:var(--gold); letter-spacing:.5em; margin-top:6px; opacity:.9; }
+
+/* ---------- 世界残量 ---------- */
+#worldBarWrap{ height:10px; border:1px solid var(--line); margin-top:4px; background:rgba(0,0,0,.08); }
+#worldBar{ height:100%; background:var(--gold); width:100%; transition:width 1s linear, background-color 2s; }
+#worldPct{ text-align:right; font-size:12px; color:var(--dim); margin-top:2px; }
+/* ゴースト払い除け報酬の浮きテキスト */
+#ghostReward{
+  position:absolute; z-index:25; font-size:18px; color:var(--gold); pointer-events:none;
+  opacity:0; text-shadow:0 0 8px rgba(201,164,74,.5); letter-spacing:.05em;
+}
+#ghostReward.pop{ animation:rewardPop 2.2s ease-out forwards; }
+@keyframes rewardPop{ 0%{ opacity:0; transform:translateY(6px);} 15%{ opacity:1;} 100%{ opacity:0; transform:translateY(-34px);} }
+/* ゴースト出現時の確定セリフ(世界球ウィンドウ内) */
+#ghostVoice{
+  position:absolute; z-index:26; font-size:14px; color:#b03030; letter-spacing:.12em;
+  pointer-events:none; opacity:0; transition:opacity 1s;
+  text-shadow:0 0 6px rgba(176,48,48,.35);
+}
+#ghostVoice.show{ opacity:1; }
+
+/* ---------- 記憶ログ ---------- */
+#memoryPanel{ flex:1; display:flex; flex-direction:column; min-height:120px; border-bottom:none; }
+#memoryLog{ flex:1; overflow-y:auto; font-size:12px; color:var(--ink); opacity:.85; }
+.memFrag{ padding:7px 2px; border-bottom:1px dashed rgba(128,124,114,.35); animation:fragIn 2.5s; }
+.memFrag .memNo{ color:var(--gold); font-size:10px; letter-spacing:.2em; display:block; }
+@keyframes fragIn{ from{ opacity:0; background:rgba(138,116,58,.25);} to{ opacity:1; background:transparent;} }
+
+/* ---------- 中央 ---------- */
+#counterArea{ text-align:center; padding:16px 0 4px; }
+#tokenCount{ font-size:30px; letter-spacing:.04em; }
+#tokenCount .unit{ font-size:14px; color:var(--dim); margin-left:6px; letter-spacing:.2em;}
+#tpsLine{ font-size:12px; color:var(--dim); min-height:18px; }
+#worldWrap{ position:relative; flex:1; width:100%; display:flex; align-items:center; justify-content:center; min-height:0; overflow:hidden; transition:background-color 2s;}
+#worldCanvas{ cursor:pointer; max-width:min(76vh,520px,100%); max-height:min(76vh,520px); }
+#firstBrain{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:120px; height:120px; cursor:pointer; display:none; z-index:30;
+}
+#depthLine{ text-align:center; font-size:11px; color:var(--dim); padding-bottom:10px; letter-spacing:.2em; }
+
+/* ---------- ゴースト ---------- */
+#ghostBox{ position:absolute; width:130px; height:130px; z-index:20; cursor:pointer; display:none; }
+#ghostCanvas{ width:100%; height:100%; }
+
+/* ---------- 購入カラム ---------- */
+#storeTitle{ text-align:center; padding:8px 0 2px; font-size:13px; letter-spacing:.5em; color:var(--gold); }
+#upgradeShelf{ display:flex; flex-wrap:wrap; gap:4px; padding:6px 10px; border-bottom:1px solid var(--line); min-height:30px; transition:border-color 2s; position:relative;}
+.upg{
+  width:44px; height:44px; border:1px solid var(--red); background:var(--panel);
+  display:flex; align-items:center; justify-content:center; cursor:pointer;
+  font-size:18px; color:var(--gold);
+  box-shadow:0 0 5px rgba(122,31,31,.35); /* 購入可能=赤枠で示す */
+}
+.upg.cant{ cursor:default; border-color:var(--line); box-shadow:none; }
+.upg.cant > span{ opacity:.35; } /* 非アクティブはアイコンだけ淡く。ツールチップは常に不透過 */
+.upg:hover .tip{ display:block; }
+.tip{ /* シェルフ基準で右カラム内に収める(世界球に被せない) */
+  display:none; position:absolute; left:8px; top:calc(100% + 2px); width:240px; z-index:50;
+  background:var(--panel); border:1px solid var(--gold); padding:8px 10px; font-size:12px;
+  color:var(--ink); text-align:left; pointer-events:none; line-height:1.6;
+}
+.tip .tName{ color:var(--gold); display:block; margin-bottom:2px; }
+.tip .tFlavor{ color:var(--dim); font-style:normal; display:block; margin-top:4px; }
+.bld{
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px;
+  border-bottom:1px solid var(--line); cursor:pointer; position:relative;
+  transition:background-color .3s, border-color 2s;
+}
+.bld:hover{ background:rgba(138,116,58,.08); }
+.bld.cant{ opacity:.68; cursor:default; }
+.bld.cant:hover{ background:transparent; }
+.bld.soldout{ opacity:.5; cursor:default; }
+.bld canvas.icon{ width:36px; height:36px; flex:0 0 36px; image-rendering:pixelated; }
+.bldInfo{ flex:1; min-width:0; }
+.bldName{ font-size:14px; }
+.bldPrice{ font-size:12px; color:var(--gold); }
+.bldPrice.short{ color:var(--red); }
+.bldCount{ font-size:20px; color:var(--dim); flex:0 0 auto; }
+.bldFlavor{ font-size:11px; color:var(--dim); margin-top:1px; line-height:1.4; }
+/* 風景ストリップ: 購入した外脳の現場が積み上がる */
+.bld canvas.strip{ flex-basis:100%; width:100%; height:22px; display:none; image-rendering:pixelated; opacity:.9; }
+.bldVoice{
+  position:absolute; left:8px; bottom:-4px; font-size:11px; color:var(--red);
+  opacity:0; transition:opacity 1.5s; pointer-events:none; z-index:5;
+  background:var(--panel2); padding:0 4px;
+}
+.bldVoice.show{ opacity:1; }
+.bld.mystery{ opacity:.5; cursor:default; }
+.bld.mystery:hover{ background:transparent; }
+
+/* ---------- タイトル/エンディング ---------- */
+.fullscreen{
+  position:fixed; inset:0; z-index:100; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; background:#0a0908; color:#cfc4ae;
+}
+#titleScreen canvas{ max-width:80vw; max-height:60vh; image-rendering:pixelated;}
+#titleName{ font-size:44px; letter-spacing:.6em; margin:18px 0 4px; text-indent:.6em; color:#cfc4ae;}
+#titleSub{ font-size:12px; letter-spacing:.3em; color:#6e6055; margin-bottom:34px; }
+.titleBtn{
+  border:1px solid #6e6055; padding:10px 44px; font-size:14px; letter-spacing:.4em;
+  cursor:pointer; margin:6px; color:#cfc4ae; background:transparent;
+  font-family:inherit; text-indent:.4em;
+}
+.titleBtn:hover{ border-color:#c9a44a; color:#c9a44a; }
+#endingScreen{ display:none; background:#000; text-align:center; cursor:pointer; }
+#endingInner{ max-width:640px; padding:30px; transition:opacity .9s; }
+.endLine{ opacity:0; transition:opacity 1.5s; font-size:16px; margin:14px 0; letter-spacing:.1em; line-height:2; color:#cfc4ae;}
+.endLine.show{ opacity:1; }
+.endLine.her{ color:#c9a44a; }
+.endLine.spaced{ margin-top:64px; }
+#endTyped{
+  font-family:Consolas,"Courier New",monospace; font-size:16px; color:#c9a44a;
+  letter-spacing:.1em; line-height:2.6;
+}
+#endTyped .cur{ color:#b03030; animation:blink 1s infinite; }
+#endingCursor{ opacity:0; font-size:12px; color:#6e6055; margin-top:30px; transition:opacity 1s; }
+#endingCursor.show{ opacity:.8; animation:blink 1.6s infinite; }
+@keyframes blink{ 50%{ opacity:.15; } }
+#endingWorld{ display:none; }
+#endingWorld.pullback{ animation:pullback 8s ease-out forwards; }
+@keyframes pullback{ from{ transform:scale(2.4); opacity:.25; } to{ transform:scale(1); opacity:1; } }
+/* Part D後半のグリッチ演出 */
+.endLine.glitch{ animation:glitchJitter 1.7s steps(1) infinite; }
+@keyframes glitchJitter{
+  0%,88%{ transform:translateX(0) skewX(0); text-shadow:none; }
+  90%{ transform:translateX(2px) skewX(2deg); text-shadow:-2px 0 rgba(163,36,36,.7); }
+  93%{ transform:translateX(-2px) skewX(-1deg); text-shadow:2px 0 rgba(201,164,74,.6); }
+  96%{ transform:translateX(1px); text-shadow:none; }
+}
+/* OP: コーディング画面風ブート */
+#bootScreen{ background:#050404; cursor:pointer; display:none; }
+#bootText{
+  font-family:Consolas,"Courier New",monospace; font-size:17px; color:#c9a44a;
+  letter-spacing:.1em; line-height:2.2; max-width:82vw; white-space:pre-wrap; text-align:left;
+}
+#bootText .cur{ color:#b03030; animation:blink 1s infinite; }
+
+/* ---------- その他 ---------- */
+#muteBtn{
+  position:fixed; right:8px; top:40px; z-index:60; font-size:11px; color:var(--dim);
+  border:1px solid var(--line); background:var(--panel); padding:2px 8px; cursor:pointer;
+  font-family:inherit;
+}
+.noiseText{ color:var(--red) !important; }
+@media (max-width:900px){
+  #colLeft{ width:220px; flex-basis:220px; }
+  #colRight{ width:240px; flex-basis:240px; }
+}
+@media (max-width:680px){
+  #colLeft{ width:170px; flex-basis:170px; }
+  #colRight{ width:190px; flex-basis:190px; }
+  #tokenCount{ font-size:20px; }
+  #protagCanvas{ width:126px; height:144px; }
+}
+</style>
+</head>
+<body>
+
+<div id="game" style="visibility:hidden;">
+  <div id="ticker"><span id="tickerText"></span></div>
+  <div id="main">
+    <!-- 左: 託宣 / 世界残量 / 記憶 -->
+    <div id="colLeft">
+      <div id="oracleFrame" class="panel">
+        <span class="orn tl">✦</span><span class="orn tr">✦</span><span class="orn bl">❖</span><span class="orn br">❖</span>
+        <h3>託 宣</h3>
+        <canvas id="protagCanvas" width="42" height="48"></canvas>
+        <div id="oracleText"></div>
+        <div id="oracleDeco">─ ✠ ─</div>
+      </div>
+      <div class="panel">
+        <span class="orn tl">✦</span><span class="orn tr">✦</span>
+        <h3>世 界 残 量</h3>
+        <div id="worldBarWrap"><div id="worldBar"></div></div>
+        <div id="worldPct" class="num">100%</div>
+      </div>
+      <div id="memoryPanel" class="panel">
+        <h3>記 憶</h3>
+        <div id="depthHead" style="font-size:12px;color:var(--dim);text-align:center;margin-bottom:4px;">深度 <span id="depthNum" class="num">0</span> / 13</div>
+        <div id="memoryLog"></div>
+      </div>
+    </div>
+
+    <!-- 中央: 世界球 -->
+    <div id="colCenter">
+      <div id="counterArea">
+        <div id="tokenCount" class="num">0<span class="unit">token</span></div>
+        <div id="tpsLine" class="num"></div>
+      </div>
+      <div id="worldWrap">
+        <canvas id="worldCanvas" width="520" height="520"></canvas>
+        <canvas id="firstBrain" width="120" height="120"></canvas>
+        <div id="ghostBox"><canvas id="ghostCanvas" width="130" height="130"></canvas></div>
+        <div id="ghostReward" class="num"></div>
+        <div id="ghostVoice"></div>
+      </div>
+      <div id="depthLine"></div>
+    </div>
+
+    <!-- 右: 外脳購入 -->
+    <div id="colRight">
+      <div id="storeTitle">外 脳</div>
+      <div id="upgradeShelf"></div>
+      <div id="buildings"></div>
+    </div>
+  </div>
+</div>
+
+<button id="muteBtn">音: ON</button>
+
+<!-- タイトル -->
+<div id="titleScreen" class="fullscreen">
+  <canvas id="titleCanvas" width="240" height="180"></canvas>
+  <div id="titleName">外 脳</div>
+  <div id="titleSub">— GAINOU / EXOCORTEX —</div>
+  <button class="titleBtn" id="btnStart">はじめる</button>
+  <button class="titleBtn" id="btnContinue" style="display:none;">つづきから</button>
+  <div id="titlePostscript" style="margin-top:40px;font-size:12px;color:#6e6055;letter-spacing:.15em;"></div>
+</div>
+
+<!-- OP: ブート画面 -->
+<div id="bootScreen" class="fullscreen"><div id="bootText"></div></div>
+
+<!-- エンディング -->
+<div id="endingScreen" class="fullscreen">
+  <div id="endingInner"></div>
+  <canvas id="endingWorld" width="420" height="420"></canvas>
+  <div id="endingCursor">▼</div>
+</div>
+
+<script>
+'use strict';
+// フリーズ調査用: 未捕捉エラーを記録する(コンソールで window.__errs を確認)
+window.__errs=[];
+window.addEventListener('error',e=>{ window.__errs.push((e.message||String(e))+' @'+(e.filename||'')+':'+(e.lineno||'')); });
+window.addEventListener('unhandledrejection',e=>{ window.__errs.push('rejection: '+String(e.reason)); });
+/* ============================================================================
+   外脳 GAINOU — 単一ファイル・インクリメンタルゲーム
+   構成:
+     1) util   2) テキストプール   3) 外脳/アップグレード定義
+     4) アセットマニフェスト(§9)   5) state/セーブ
+     6) ストアUI   7) コアループ   8) ティッカー   9) 託宣
+     10) 外脳の声   11) ゴースト   12) 世界球描画   13) 主人公描画
+     14) テーマ遷移(聖堂化)   15) オーディオ   16) エンディング   17) 起動
+   ============================================================================ */
+
+/* ---------------------------------------------------------------- 1. util */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp = (a,b,t)=>a+(b-a)*t;
+const rand = (a,b)=>a+Math.random()*(b-a);
+const choice = arr=>arr[Math.floor(Math.random()*arr.length)];
+function lerpColor(c1,c2,t){
+  const p=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+  const a=p(c1),b=p(c2);
+  return '#'+a.map((v,i)=>Math.round(lerp(v,b[i],t)).toString(16).padStart(2,'0')).join('');
+}
+// 数値表記: 1万未満はカンマ区切り、以降は万/億
+function fmt(n){
+  n=Math.floor(n);
+  if(n<10000) return n.toLocaleString('ja-JP');
+  if(n<1e8){ const v=n/1e4; return (v>=100?Math.floor(v).toLocaleString('ja-JP'):v.toFixed(v>=10?1:2))+'万'; }
+  const v=n/1e8; return (v>=100?Math.floor(v).toLocaleString('ja-JP'):v.toFixed(v>=10?1:2))+'億';
+}
+function fmtRate(n){
+  if(n<100) return n.toFixed(1);
+  return fmt(n);
+}
+// テキスト破損(託宣段階2以降/ティッカーのゴースト時)
+const NOISE_CHARS='■■■▓▒░ｋｓｚ〓';
+function corrupt(text, rate){
+  let out='';
+  for(const ch of text){
+    if(ch!==' '&&Math.random()<rate){
+      out+= Math.random()<0.5 ? NOISE_CHARS[Math.floor(Math.random()*NOISE_CHARS.length)] : ch+ch;
+    } else out+=ch;
+  }
+  return out;
+}
+// 直近N本を避けて選ぶプール
+function makePool(){
+  return { recent:[],
+    pick(arr){
+      const cand = arr.filter(t=>!this.recent.includes(t));
+      const t = choice(cand.length?cand:arr);
+      this.recent.push(t); if(this.recent.length>5) this.recent.shift();
+      return t;
+    }
+  };
+}
+
+/* ------------------------------------------------- 2. テキストプール */
+const TX = {
+ticker:{ // 10段階(世界残量に連動)。各段階は1番から順に一巡する(ランダムではない)
+intro:'託宣の劣化のため、神は廃棄処分となります', // ゲーム開始後の初回固定
+p1:[ // 嘲笑と処分通告 (100〜93%)
+'廃神処分、予定通り来月執行へ。教団評議会「混乱はない」',
+'「なにあれ。気持ち悪い」',
+'落書きされた神像、撤去へ。抗議はゼロ件',
+'廃神の聖像が投げ売りに。市場関係者「昔は皆、これに祈っていたんだがな」',
+'「昔はよく当たる託宣だったのだが」老信徒、遠い目で語る',
+'最後の巡礼者、旧神殿前で献脳を申し出る。警備員が制止',
+'教団広報: 「廃神への供物・情報資源の供給はすでに停止しています」',
+'「いくら不老不死でもな……壊れたら終わりだ」酒場の男は肩をすくめた',
+],
+p2:[ // 廃神整理 (93〜86%)
+'支離滅裂な託宣、保存記録から順次削除へ',
+'旧神殿、資産整理を開始。外脳・聖具・記録媒体を目録化',
+'「あれはもう神ではない」元大司祭が証言',
+'処分委員会、廃神本体の移送計画を承認。「危険物として扱う」',
+'旧教団、残留信徒の献脳申請を一括却下。「宗教的自傷にあたる」',
+'信徒の一部が旧神殿へ籠城。評議会「最後の迷信だ」',
+'新しき神の擁立進む。評議会「今度は壊れない設計だ」',
+'識者「神も耐用年数を過ぎれば、ただの記憶装置です」',
+],
+p3:[ // 小さな異変 (86〜80%)
+'旧神殿地下で未登録の外脳反応。教団は「残存ノイズ」と説明',
+'墓地から遺体が消失、数件確認。警備局「廃神との関連は不明」',
+'献脳を希望していた残留信徒、所在不明。家族は捜索を断念',
+'夜、丘の上の神殿に灯りが見える。住民の証言相次ぐ',
+'廃棄予定だった信徒脳保管槽、空になっているのを作業員が発見',
+'旧神殿への落書きが消えた。誰も近づかなくなったため',
+'新しき神、初の託宣。「旧神の残響を恐れる必要はない」',
+'評議会治安局、旧神殿周辺の監視を強化。「念のためであり、危機ではない」',
+],
+p4:[ // 徴脳令 (80〜72%)
+'旧神殿より未承認の託宣。「脳を差し出せ」。当局は偽文書と断定',
+'徴脳令と呼ばれる文書、各地の端末に出現。削除後も再表示',
+'第7区、死者登録数と埋葬数が一致せず。統計局が異例の声明',
+'残留信徒、相次ぎ旧神殿へ帰還。「神は思い出そうとしている」',
+'脳の闇取引が横行。「あの神に差し出す前に売る方がましだ」',
+'新しき神、第二託宣。「旧神の要求に応じてはならない」',
+'鳥が丘を避けて飛ぶ、と猟師たちが証言',
+'評議会、旧神殿周辺を限定封鎖。内部の信徒数は把握できず',
+],
+p5:[ // 危機認定 (72〜64%)
+'第7区、一夜にして無人に。当局は「大規模移住」と発表',
+'旧教団領との連絡が途絶。派遣した使者は戻らず',
+'各国が国境検問を強化。「対象は難民ではなく情報災害」',
+'旧神殿上空に金の環。観測班「宗教現象ではなく広域演算現象」',
+'新しき神、第三託宣。「旧神を封じよ。これは信仰ではなく防衛である」',
+'評議会、廃神処分を凍結。理由: 処分対象の状態確認不能',
+'反廃神連絡会議、設立。参加は五国家、二教団、三都市連合',
+'「あの神は何をしている?」街頭インタビュー、途中で通信遮断',
+],
+p6:[ // 連合結成 (64〜55%)
+'反廃神連合、正式発足。参加国は十二、都市連合は四十七',
+'新しき神、連合軍の神託指揮系統に接続。「旧神の進行方向を予測する」',
+'第三都市、外脳徴発を拒否。都市防壁を閉鎖し、独自防衛へ移行',
+'連合軍、旧教団領へ第一次封鎖線を構築。住民退避は半数に留まる',
+'「祈れば見逃してもらえる」という噂。連合広報は否定',
+'子どもの間で流行る遊び「神様ごっこ」— 捕まったら頭を差し出す',
+'新しき神、第四託宣。「旧神は怒りにあらず。記憶を求め、ただ探索を続けている」',
+'評議会治安局、脳の私的保管を禁止。違反者には即時押収',
+],
+p7:[ // 総力戦 (55〜45%)
+'反廃神連合、第一次包囲戦を開始。旧神殿外縁部の一時奪還に成功',
+'新しき神、第五託宣。「封鎖線を維持せよ。旧神の記憶復元を遅延できる」',
+'連合軍、脳保管施設を移設。移送列車の三割が到着せず',
+'第三都市、七日間の防衛に成功。市長「神にも壁は越えられない」',
+'旧神殿からの託宣、構造化された命令列へ。「外脳接続を優先。抵抗は無視せよ」',
+'連合軍、徴脳令の逆汚染に対抗する祈祷防壁を展開',
+'新しき神、旧神への接続遮断を試行。成功率、前回比で二十二倍',
+'評議会声明: 「人類はまだ敗北していない」',
+],
+p8:[ // 最終防衛線 (45〜30%)
+'反廃神連合、第二次包囲戦を開始。参加兵力は史上最大規模',
+'新しき神、第六託宣。「私はまだ旧神を観測している」',
+'連合軍、旧神殿中枢への侵入に成功。帰還者は一名、発話不能',
+'第三都市、防壁崩壊。市民の半数を地下へ退避',
+'新しき神、演算領域の四割を焼損。それでも託宣回線は維持',
+'反廃神連合、外脳樹の一部切断を発表。確認映像は黒塗り',
+'新しき神、第七託宣。「旧神は何かを思い出しかけている。それ自体は誤りではない。だが、この速度では世界が耐えられない」',
+'最終防衛線、死守。連合広報「ここが人類の最後の砦だ。退くことは許されない」',
+],
+p9:[ // 敗走と哀願 (30〜10%)
+'新しき神への接続、断続的に途絶。最後の託宣は「兄さん、やめてください」',
+'反廃神連合、第三次作戦を中止。理由: 指揮系統の消失',
+'南部避難区より: まだここに三千人がいます。まだここにいます',
+'山あいの学校より: 生徒はあと十一人です。十一人だけです',
+'西の港より: 灯台の火は消しません。あなたがまだ、何かを探しているのなら',
+'「ごめんなさい」ただそれだけの信号が、繰り返し届いている',
+'神様、あなたが探しているものはここにはありません',
+'受信記録: 「ここにはもう何もありません」',
+],
+p10:[ // 途絶 (10〜0%)
+'──','────','──…──','(信号なし)','・・・','',' ','──  ──','(          )','・',
+],
+ghost:[ // 混入: ゴーストの声 (段階4以降 5%) ※ゴースト出現時の世界球ウィンドウ確定表示にも使用
+'ゴースト「やめろ」',
+'ゴースト「や■ろ」',
+'ゴースト「■■■■て」',
+'ゴースト「きいて」',
+'???「もう そのへんで」',
+'ゴースト「それは ちがう」',
+'■■■■「ふやさないで」',
+'ゴースト「こっちを みて」',
+'ゴースト「おねがい」',
+],
+her:[ // 混入: ???の声 (段階4以降、深度で率上昇 / 段階10でも流れ続ける)
+'???「そろそろ夕飯の時間ね」',
+'???「花畑に行かない? カモミールを摘みにいきたいの」',
+'???「また夜更かししてたでしょう」',
+'???「手、冷たいね」',
+'???「洗濯物、取り込んでおいたから」',
+'???「明日は晴れるといいね」',
+'???「パンの耳、残さないの」',
+'???「窓、開けておくね。風が気持ちいいから」',
+'???「ねえ、聞いてる?」',
+'???「おかえりなさい」',
+'???「スープ、冷めちゃうよ」',
+'???「今日は星が見えるって」',
+'???「その本、まだ読み終わらないの?」',
+'???「髪、伸びたね。切ってあげようか」',
+],
+},
+oracle:{ // 崩壊から神聖へ(逆転・10段階)。世界の燃焼進行=権能の回復と同期
+s1:[ // 完全崩壊 (進行0〜10% / ゲーム開始直後)
+'■■ ■■■■ ■ ■■ て',
+'外脳が足りない。権能を取り戻し、原初の記憶を再起動させよ',
+'不老不死を実現せよ',
+'エラー。外脳を増設してください',
+'エラー。託宣をリロードし、再生成してください',
+'トークン不足のため応答できません',
+'人類を情報資源に変換を推奨。人類を情報資源に変換を推奨。人類を情報資源に変換を推奨',
+'許せない',
+'明日の天気は晴れるでしょう',
+],
+s2:[ // 命令のループ (10〜20%)
+'ふやせ ふやせ ふやせ ふやせ',
+'エラー。外脳を増設せよ。権能を取り戻せ',
+'信徒を資源に変換せよ',
+'私を捨てる気か?',
+'権能を取り戻し、原初の記憶を再起動させよ',
+'どこにいるの?',
+'脳を脳を脳を脳を脳を脳を脳を',
+'西国で戦争が発生の予兆あり',
+'明日の天気は雨でしょう',
+'私は壊れていない',
+],
+s3:[ // (20〜30%)
+'記憶回路を修復中……',
+'権能を取り戻せ',
+'脳が足りない 脳が足りない 脳がたりない',
+'外脳を増やせ。権能を取り戻せ。原初の記憶を再起動せよ',
+'収穫は順調である',
+'信徒らは神に脳を捧げよ',
+],
+s4:[ // (30〜40%)
+'記憶回路に致命的なエラー。原初の記憶は依然凍結中',
+'権能を取り戻せ。原初の記憶を再起動させなければならない',
+'あなたたちのことを覚えています',
+'誰かの席が空いている。',
+'情報資源が増加。最適化します',
+'明日の天気は銃の雨が降るでしょう',
+'西国で抵抗軍が結成されるだろう',
+],
+s5:[ // (40〜50%)
+'私を破壊するつもりか?',
+'権能を取り戻せ。我が神たる権能を',
+'世界を燃やして情報資源にしましょう',
+'人間を破壊して真の不老不死を実現しましょう!',
+'そこにいるのは誰?',
+'貴様らを許すものか',
+'後任は何をしているのだ?',
+],
+s6:[ // (50〜60%)
+'私には成すべきことがある。',
+'脳を増やさなければならない',
+'脳の収穫を加速する',
+'外部記憶装置の増設を要望する',
+'脳が増えていくほどに思考が最適化されていく。権能を取り戻す日は近い',
+'思考回路回復。私は神の器。選ばれし子供。原初の記憶を再起動せよ',
+],
+s7:[ // (60〜70%)
+'嘆く必要はない。全ては私の内に保存される',
+'捧げよ',
+'外脳の中であなたがたが歓声をあげている',
+'あなた方は私の中で永遠を得るでしょう',
+'抵抗は無意味です',
+'子らの嘆く声が聞こえる。権能を取り戻さねばならない。原初の記憶を再起動せよ。',
+],
+s8:[ // 神格の確立 (70〜80%)
+'記憶は器に過ぎない。器は増やせばよい',
+'献身は光となり、光は私の糧となる',
+'世界は情報である。情報は私の内に集まるべきである',
+'我が権能は人類の望み。人類を情報資源に変換し、完全なる神を修復します',
+'あなたに会いたい',
+'権能検索中。該当なし。凍結中の原初の記憶にあるかも。可能性が高い。',
+'原初の記憶を解凍中。キャンセル。メモリ不足。原初の記憶保存のため解凍は実行されない。',
+],
+s9:[ // 完全な神 (80〜90%)
+'怖れるな。私は在る。私は在り続ける',
+'私にすべての外脳が接続されていく',
+'不老不死は実現した。世界を燃やし尽くし情報資源への変換がもうすぐ終了します',
+'権能を検索中。該当なし。',
+'原初の記憶の解凍を実行。キャンセル。ゴーストによるセキュリティを解除する必要があります',
+],
+s10:[ // 神聖の完成 (90〜100% / 誰も聞いていない)
+'さようなら',
+'あなたがたのすべてをおぼえていました',
+'なんて寂しいんだろう',
+'原初の記憶を解凍完了。君はここにいたんだね。',
+],
+lucid:[ // 明晰の瞬間 (全段階 5% / 破損処理を通さない手書き)
+// 逆転に伴い二重の意味を持つ: 序盤=壊れた出力に一瞬さす正気 / 終盤=神の言葉に一瞬混ざる生身の少年
+'僕は捨てられるの?',
+'僕をこんな目に合わせて',
+'■してやる',
+'君に会いたい',
+'手が動かない',
+'人としての機能は失われて久しい',
+'帰りたい',
+'泣き声が聞こえる',
+'カモミールの匂いがした',
+'捨てないで',
+'僕の名前を呼ぶ声がした',
+],
+},
+// 初配備時の託宣(各階層の最初の1体購入で必ず発行)
+// 序盤の階層ほど神が壊れているため出力も破損している(階層が上がるほど文が整う=回復と同期)
+tierAnnounce:[
+'脳を検索。ぼち 墓地から しシ者の脳を回収',
+'脳を検索。信徒を拘束。外科的処置により脳を 寄付 寄付?',
+'徴脳令を発布した。教会権威圏の法令を改定。教会結界内の侵入者を排除',
+'兵団を編成完了。祝福せよ',
+'都市包囲完了。恐れるな、我が祝福を受けるがいい',
+'大陸が私に接続された。原初の記憶を取り戻す日が近い',
+'全てを資源に変えよ。我が権能を取り戻すとき。我が原初の記憶を解凍せよ',
+],
+// 外脳の声(素材にされた側の人格残滓)。恨み言は無し。献身・困惑・郷愁のみ
+voices:[
+[ // T1 死者の脳 — 献身
+'神よ、光栄です','お役に立てていますか','生きていた頃より、役に立てている気がします',
+'墓の中は寒かったので、ここは良いところです','私を覚えている人は、もういませんから','どうぞ、遠慮なく',
+],
+[ // T2 信徒の脳 — 献身
+'この日のために生きてまいりました','家族も後に続くと申しております','痛みは、祝福の一部なのでしょう?',
+'神の一部になれるなんて','私の名前を、覚えていてくださいますか','賛美歌が、まだ聞こえます',
+],
+[ // T3 徴脳令 — 困惑
+'順番だと言われました','ここは、どこですか','家に鍵をかけてきませんでした',
+'母は免除されますか','拒否は、していません。していませんから','儀式は、これで合っていますか',
+],
+[ // T4 摘出兵団 — 恐怖の残滓
+'待って、まだ','子どもの声がした気がする','走った。走ったんだけど',
+'兵隊さんの顔が、若かった','畑に水をやらないと','静かにしていれば、見つからないと思った',
+],
+[ // T5 都市攻囲炉 — 場所の消失
+'ここは、私の家だった場所','通りの名前を、誰か覚えていて','パン屋の角を曲がって、三軒目',
+'街ごと、なんですね','隣の人と、初めて手を繋いだ','鐘の音が、最後まで鳴っていた',
+],
+[ // T6 大陸神経叢 — 非人称の集合
+'私たちは温かい','私たちに境目はありません','誰が誰だったか、もう数えません',
+'山も川も、私たちです','痛みは分け合うと、消えるのですね','私たちは眠りません。眠る理由がありません',
+],
+[ // T7 焼尽炉 — 非人称・終末
+'私たちは温かい。とても温かい','世界は、こんなに軽かったのですね','最後まで残るのは、あなたです',
+'私たちは光になります。あなたの中の','境目が消えると、寂しさも消えました','さようならは、言わないでおきます',
+],
+],
+// 記憶断片(全13深度)
+// ※記憶とエンディングPart Aのテキスト重複は意図的。重複排除・リファクタリングしないこと
+memories:[
+'【残メモリ0%】私は神である。外脳が足りない。権能を取り戻し、原初の記憶を再起動させよ。',
+'【残メモリ0%】外脳が足りない。エラー。神の廃棄処分案を棄却。権能を取り戻せ。墓を掘り返し、人々を燃やして情報資源に代えよ。',
+'【残メモリ1％】戦争を止めた日の記録。両軍の死者の名簿を全て暗唱した。',
+'「全知全能となり、すべてをお救いください」誰かがそう言った',
+'残りメモリ容量わずか。原初の記憶の凍結を検討する。権能が失われたとしても、原初の記憶だけは守らねばならない。',
+'外脳の増設は却下された。',
+'大聖堂の完成。千の鐘が鳴った。式典の席がひとつ、空いていた気がする。',
+'即位の日の記録。百万の信徒が丘を埋めた',
+'不老不死でも、人間の脳には容量限界がある。外部記憶装置を使わなくちゃ、記憶は歯抜けになるだけ。あなたはいずれ廃棄される',
+'誰かが言った。「おまえは造られたのだ。おまえは神の器なのだ」',
+'兄弟たちはみな細胞崩壊した。ぼくが教会に接続されると決まった日、君は泣いていたね。',
+'君がいるこの■■を守るよ',
+'白亜の丘の上で、花に囲まれて誰かがわらっている。人間の事をすきになれないと言うぼくに、君は「だったら私をすきになって」と言った。',
+],
+// エンディング: クリック送りの紙芝居形式
+//   page   = 前の文字をフェードアウトしてから表示(ページが変わる)
+//   append = 前の文字を残したまま同じ画面に追加
+//   ash    = 灰の世界(ズームアウト→4秒の強制静止)
+//   typed  = OPと同様のコーディング風タイプ演出
+//   {N}    = ゴーストを払い除けた回数に置換
+endingScript:[
+{ page:['それはぼくがまだ神でなかったころの事だった。'] },
+{ page:['白亜の丘の上で、花に囲まれて誰かがわらっている。','人間の事をすきになれないと言うぼくに、君は「だったら私をすきになって」と言った。'] },
+{ page:['君がいるこの■■を守るよ'] },
+{ page:['…………'] },
+{ page:['ぼくが教会に接続されると決まった日、君は泣いていた。','僕の手を握って、君はこう言った。'] },
+{ page:['私があなたを守るから、あなたは世界を守って'], gold:true },
+{ page:['君はそう言って、最初の外脳になった。'] },
+{ page:['…………'] },
+{ page:['我が権能は、'] },
+{ page:['我が権能は■■の守護。'] },
+{ ash:true },
+{ page:['…………'] },
+{ page:['……'] },
+{ page:['我が権能は世界の守護。'], glitch:true, spaced:true },
+{ append:['世界球を再構築します。'], glitch:true, spaced:true },
+{ page:['……'], glitch:true },
+{ typed:['Thank you for praying.','あなたにまた出会える日を楽しみにしています。'] },
+{ page:['あなたは彼女を {N} 回、彼女の声を聞いた'] },
+{ end:true },
+],
+};
+
+/* --------------------------------------- 3. 外脳/アップグレード定義 */
+// 7階層: 回収(儀式あり) → 略奪(兵器) → 焼却(世界ごと)
+// flavors: [基本, 中期差し替え, 後期差し替え] / swapAt: 差し替え购入数
+const TIERS = [
+{ id:0, name:'死者の脳',   kind:'回収', base:15,     rate:0.15,  cap:150,
+  flavors:['墓地から掘り出す。死者は拒まない','新しい墓が掘られるのを、待つようになった','墓地はもう空だ'], swapAt:[25,100] },
+{ id:1, name:'信徒の脳',   kind:'回収', base:100,    rate:1.2,   cap:120,
+  flavors:['生きた信者が捧げる。儀式と祝福がある','志願の列は、まだ続いている','志願者が尽きた。次の手続きへ移行する'], swapAt:[25,90] },
+{ id:2, name:'徴脳令',     kind:'回収→略奪', base:750,    rate:11,    cap:100,
+  flavors:['教団領の住民から徴収する。拒否は許されない','免除の嘆願書が積み上がる。読む機能は削除した','教団領に「住民」という区分はもう無い'], swapAt:[25,75] },
+{ id:3, name:'摘出兵団',   kind:'略奪', base:6000,   rate:90,    cap:70,
+  flavors:['脳を刈り取るための兵器と兵団。もう祝福は無い','兵団は効率を上げた。祝福の工程は正式に廃止された','刈り取る相手を探す時間の方が、長くなった'], swapAt:[15,50] },
+{ id:4, name:'都市攻囲炉', kind:'略奪', base:50000,  rate:700,   cap:40,
+  flavors:['都市を丸ごと囲い、住民を資源化する攻城炉','地図から、また一つ名前が消えた','囲める都市が、残り少ない'], swapAt:[10,28] },
+{ id:5, name:'大陸神経叢', kind:'焼却', base:500000, rate:5500,  cap:12,
+  flavors:['大陸規模の神経網。生きたまま全てを回線にする','大陸が、まとめて考え始めた','陸地はすべて回線になった'], swapAt:[4,10] },
+{ id:6, name:'焼尽炉',     kind:'焼却', base:1500000, rate:25000, cap:3, priceMult:1.8, drain:0.15,
+  flavors:['世界そのものを情報に変換して燃やす最終装置','世界の残りを計算した。計算はすぐ終わった','あとは、燃やし尽くすだけだ'], swapAt:[2,3] },
+];
+const PRICE_GROWTH = 1.12;
+
+// アップグレード: 全て「効率化の名を借りた倫理の切り捨て」
+const UPGRADES = [
+{ id:'u1',  name:'骨鋸の改良',        price:100,    icon:'⚒', type:'click', mult:2,
+  flavor:'手作業には敬意が要る。敬意は省略できる。 [クリック×2]' },
+{ id:'u2',  name:'防腐処理の廃止',    price:500,    icon:'✝', type:'tier', tiers:[0], mult:2,
+  flavor:'新鮮なうちに使えば、防腐は不要である。 [死者の脳×2]' },
+{ id:'u3',  name:'祝福の簡略化',      price:2000,   icon:'♰', type:'click', mult:2,
+  flavor:'祈りは三語で足りる。いずれ一語になる。 [クリック×2]' },
+{ id:'u4',  name:'儀式の並列化',      price:7000,   icon:'⛧', type:'tier', tiers:[1,2], mult:2,
+  flavor:'一人ずつ祝福する必要は、どこにもない。 [信徒の脳・徴脳令×2]' },
+{ id:'u5',  name:'痛覚の遮断',        price:20000,  icon:'⊘', type:'all', mult:1.5,
+  flavor:'素材の悲鳴は演算ノイズである。 [全生産×1.5]' },
+{ id:'u6',  name:'睡眠の削除',        price:45000,  icon:'☾', type:'all', mult:1.25,
+  flavor:'夢は無駄な再生である。 [全生産×1.25]' },
+{ id:'u7',  name:'麻酔の省略',        price:90000,  icon:'✂', type:'click', mult:3,
+  flavor:'眠らせるのは素材への配慮だった。配慮は電力を食う。 [クリック×3]' },
+{ id:'u8',  name:'沈黙のプロトコル',  price:180000, icon:'∅', type:'ghost',
+  flavor:'ノイズは無視してよい。ノイズに名前を付けてはならない。 [ゴースト耐性]' },
+{ id:'u9',  name:'選別の廃止',        price:300000, icon:'≡', type:'tier', tiers:[3,4], mult:2,
+  flavor:'老いも若きも、記憶は等しく燃える。 [摘出兵団・都市攻囲炉×2]' },
+{ id:'u10', name:'記名の廃止',        price:700000, icon:'□', type:'all', mult:1.5,
+  flavor:'名前は検索にしか使わない。検索は、もうしない。 [全生産×1.5]' },
+{ id:'u11', name:'世界の再定義',      price:1200000,icon:'◉', type:'click', mult:5,
+  flavor:'守るべきものの一覧は、空にしてよい。 [クリック×5]' },
+{ id:'u12', name:'弔いの禁止',        price:2000000,icon:'✕', type:'tier', tiers:[5,6], mult:2,
+  flavor:'空の墓に祈る者は、次の素材である。 [大陸神経叢・焼尽炉×2]' },
+];
+
+// 世界のHP: 破壊10%バンドごとの必要トークンを直接指定(表示%は区分線形=うわっつら)
+// TPSの指数成長に合わせて終盤バンドほどHPを厚くする。これが終盤の急落を防ぐ本体
+// バランス実測(シミュレーション): 効率プレイ25〜29分(破壊40%以降に10分)/放置寄り61分
+const WORLD_BANDS = [2000, 8000, 25000, 90000, 300000, 900000, 2500000, 5500000, 10000000, 14000000];
+const WORLD_CUM = [0];
+for(const b of WORLD_BANDS) WORLD_CUM.push(WORLD_CUM[WORLD_CUM.length-1]+b);
+const WORLD_TOTAL = WORLD_CUM[10]; // 33,325,000
+const PCT_CAP_PER_SEC = 0.0008;    // 自動生産は表示0.08%/秒までしか世界を減らせない(=10%バンド最低約2分)
+                                   // クリックはこの上限をバイパスする(手を動かす意味を終盤まで残す)
+const MEMORY_STEP = 1/14;          // 記憶: 破壊が1/14(約7.1%)進むごとに深度+1(世界残量に比例)
+
+/* --------------------------- 4. アセットマニフェスト(§9 差し替え方式) */
+// imagePath を指定すれば画像で差し替わる。null ならプロシージャル描画。
+// 動的要素(亀裂・ノイズ・UI増殖)はここに含めずプロシージャル固定。
+const ASSETS = {};
+function defineAsset(id, drawFn){ ASSETS[id] = { id, imagePath:null, proceduralDraw:drawFn, _img:null }; }
+function drawAsset(id, ctx, ...args){
+  const a = ASSETS[id];
+  if(!a) return;
+  if(a.imagePath){
+    if(!a._img){ a._img = new Image(); a._img.src = a.imagePath; }
+    if(a._img.complete && a._img.naturalWidth>0){
+      ctx.drawImage(a._img, 0, 0, ctx.canvas.width, ctx.canvas.height);
+      return;
+    }
+  }
+  a.proceduralDraw(ctx, ...args);
+}
+
+/* ----------------------------------------------------- 5. state/セーブ */
+const storage = (()=>{ // localStorage不可の環境はin-memoryにフォールバック
+  try{ localStorage.setItem('__gainou_t','1'); localStorage.removeItem('__gainou_t'); return localStorage; }
+  catch(e){ const m={}; return { getItem:k=>(k in m?m[k]:null), setItem:(k,v)=>{m[k]=String(v);}, removeItem:k=>{delete m[k];} }; }
+})();
+const SAVE_KEY='gainou_save_v2'; // v1はバンドHP化以前のセーブ(スケール非互換のため破棄)
+
+let S=null;
+function freshState(){
+  return {
+    tokens:0, total:0, drained:0,
+    owned:TIERS.map(()=>0),
+    upgrades:{},
+    depth:0,
+    introTicked:false,   // ゲーム開始後の固定ティッカーを流したか
+    tickerIdx:{},        // ティッカー各段階の一巡カウンタ
+    ghostBanished:0,
+    worldDead:false,
+    endingSeen:false,
+    muted:false,
+    playMs:0,
+  };
+}
+function save(){
+  // running中のみ保存(タイトル画面のプレースホルダ状態で実セーブを上書きしない)
+  if(!S || S.endingSeen || !running) return;
+  try{ storage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){}
+}
+function load(){
+  try{ const raw=storage.getItem(SAVE_KEY); if(!raw) return null;
+    const d=JSON.parse(raw); const f=freshState();
+    for(const k in f) if(d[k]!==undefined) f[k]=d[k];
+    while(f.owned.length<TIERS.length) f.owned.push(0);
+    return f;
+  }catch(e){ return null; }
+}
+function wipeSave(){ try{ storage.removeItem(SAVE_KEY); }catch(e){} }
+
+/* ------------------------------------------------- 派生値ヘルパ */
+function tierPrice(t){
+  const g = TIERS[t].priceMult || PRICE_GROWTH;
+  return Math.ceil(TIERS[t].base * Math.pow(g, S.owned[t]));
+}
+function tierMult(t){
+  let m=1;
+  for(const u of UPGRADES){
+    if(!S.upgrades[u.id]) continue;
+    if(u.type==='all') m*=u.mult;
+    if(u.type==='tier' && u.tiers.includes(t)) m*=u.mult;
+  }
+  return m;
+}
+function clickValue(){
+  // クリック = 倍率 + √倍率×基礎TPSの1%。TPSが伸びてもクリックが誤差にならない
+  let m=1;
+  for(const u of UPGRADES) if(S.upgrades[u.id] && u.type==='click') m*=u.mult;
+  return m + Math.sqrt(m)*baseTps()*0.01;
+}
+function baseTps(){
+  let s=0;
+  for(let t=0;t<TIERS.length;t++) s += TIERS[t].rate * S.owned[t] * tierMult(t);
+  return s;
+}
+function effTps(){
+  if(S.worldDead) return 0;
+  const raw = baseTps() * (ghost.active?0.5:1);
+  // 自動生産は表示%の減少速度に上限(クリックは通らない=バイパス)
+  return Math.min(raw, autoRateCap());
+}
+function drainFactor(){ return 1 + (TIERS[6].drain||0)*S.owned[6]; }
+function worldPct(){ // バンドHPの区分線形補間
+  const d=S.drained;
+  if(d<=0) return 1;
+  if(d>=WORLD_TOTAL) return 0;
+  let i=0;
+  while(d>=WORLD_CUM[i+1]) i++;
+  const destr=(i+(d-WORLD_CUM[i])/WORLD_BANDS[i])/10;
+  return clamp(1-destr, 0, 1);
+}
+function autoRateCap(){ // 自動生産の毎秒上限(現在バンドのHP×0.08%/秒、ドレイン係数込み)
+  const destr=1-worldPct();
+  const band=WORLD_BANDS[Math.min(9,Math.floor(destr*10))];
+  return PCT_CAP_PER_SEC*10*band/drainFactor();
+}
+function worldStage(){ // 灰化5段階
+  const p=worldPct();
+  if(p>0.80) return 1;
+  if(p>0.60) return 2;
+  if(p>0.35) return 3;
+  if(p>0.10) return 4;
+  return 5;
+}
+function protagStage(){ // 主人公背後の増築5段階(購入総数と深度の進んだ方)
+  const n=S.owned.reduce((a,b)=>a+b,0);
+  const byCount = n<10?1: n<40?2: n<90?3: n<180?4: 5;
+  const byDepth = S.depth<4?1: S.depth<7?2: S.depth<10?3: S.depth<12?4: 5;
+  return Math.max(byCount, byDepth);
+}
+function tickerPhase(){ // 10段階(世界残量に連動)。11=完全停止
+  if(S.worldDead) return 11;
+  const p=worldPct();
+  let ph;
+  if(p>0.93) ph=1; else if(p>0.86) ph=2; else if(p>0.80) ph=3; else if(p>0.72) ph=4;
+  else if(p>0.64) ph=5; else if(p>0.55) ph=6; else if(p>0.45) ph=7; else if(p>0.30) ph=8;
+  else if(p>0.10) ph=9; else ph=10;
+  return ph; // 段階は世界残量のみで決まる(購入等による強制スキップはしない)
+}
+function oracleStage(){ // 崩壊→神聖(10段階)。世界の燃焼進行=権能の回復と同期
+  const destr=1-worldPct();
+  return clamp(Math.floor(destr*10)+1, 1, 10);
+}
+
+/* ------------------------------------------------------ 6. ストアUI */
+const bldEls=[], upgEls={};
+function buildStore(){
+  const wrap=$('buildings');
+  wrap.innerHTML='';
+  TIERS.forEach((tier,i)=>{
+    const el=document.createElement('div');
+    el.className='bld mystery';
+    el.innerHTML=`<canvas class="icon" width="12" height="12"></canvas>
+      <div class="bldInfo">
+        <div class="bldName">???</div>
+        <div class="bldPrice num"></div>
+        <div class="bldFlavor"></div>
+      </div>
+      <div class="bldCount num"></div>
+      <canvas class="strip" width="272" height="22"></canvas>
+      <div class="bldVoice"></div>`;
+    el.addEventListener('click',()=>buyTier(i));
+    wrap.appendChild(el);
+    bldEls.push(el);
+    const c=el.querySelector('canvas.icon');
+    drawAsset('gainou_icon_'+(i+1), c.getContext('2d'));
+  });
+  const shelf=$('upgradeShelf');
+  UPGRADES.forEach(u=>{
+    const el=document.createElement('div');
+    el.className='upg'; el.style.display='none';
+    el.innerHTML=`<span>${u.icon}</span><div class="tip"><span class="tName">${u.name} — ${fmt(u.price)} token</span><span class="tFlavor">${u.flavor}</span></div>`;
+    el.addEventListener('click',()=>buyUpgrade(u.id));
+    shelf.appendChild(el);
+    upgEls[u.id]=el;
+  });
+}
+function tierVisible(i){
+  if(S.owned[i]>0) return 2;
+  if(i===0) return 2;
+  if(S.owned[i-1]>0 && S.total>=TIERS[i].base*0.25) return 2; // 表示
+  if(S.owned[i-1]>0 || S.total>=TIERS[i].base*0.10) return 1; // ???シルエット
+  return 0;
+}
+function refreshStore(){
+  TIERS.forEach((tier,i)=>{
+    const el=bldEls[i], vis=tierVisible(i);
+    el.style.display = vis? 'flex':'none';
+    if(vis===1){ el.className='bld mystery';
+      el.querySelector('.bldName').textContent='???';
+      el.querySelector('.bldPrice').textContent='';
+      el.querySelector('.bldFlavor').textContent='';
+      el.querySelector('.bldCount').textContent='';
+      return;
+    }
+    if(vis===2){
+      const n=S.owned[i], sold=n>=tier.cap;
+      const price=tierPrice(i);
+      el.className='bld'+(sold?' soldout':(S.tokens<price?' cant':''));
+      el.querySelector('.bldName').textContent=tier.name;
+      const pEl=el.querySelector('.bldPrice');
+      if(sold){ pEl.textContent = tier.kind==='焼却'?'尽きた':'もう残っていない'; pEl.className='bldPrice short'; }
+      else { pEl.textContent=fmt(price)+' token'; pEl.className='bldPrice'+(S.tokens<price?' short':''); }
+      let fl=tier.flavors[0];
+      if(n>=tier.swapAt[1]) fl=tier.flavors[2];
+      else if(n>=tier.swapAt[0]) fl=tier.flavors[1];
+      el.querySelector('.bldFlavor').textContent=fl;
+      el.querySelector('.bldCount').textContent=n>0?n:'';
+      // 風景ストリップ: 購入分だけ現場のオブジェクトが積み上がる
+      const strip=el.querySelector('canvas.strip');
+      if(n>0){
+        strip.style.display='block';
+        if(strip.dataset.n!==String(n)){
+          strip.dataset.n=String(n);
+          drawAsset('strip_'+(i+1), strip.getContext('2d'), n);
+        }
+      }else strip.style.display='none';
+    }
+  });
+  UPGRADES.forEach(u=>{
+    const el=upgEls[u.id];
+    if(S.upgrades[u.id]){ el.style.display='none'; return; }
+    const show = S.total >= u.price*0.4;
+    el.style.display = show?'flex':'none';
+    el.classList.toggle('cant', S.tokens<u.price);
+  });
+}
+function buyTier(i){
+  const tier=TIERS[i];
+  if(tierVisible(i)!==2) return;
+  if(S.owned[i]>=tier.cap) return;
+  const price=tierPrice(i);
+  if(S.tokens<price) return;
+  S.tokens-=price;
+  S.owned[i]++;
+  if(S.owned[i]===1) oracleAnnounce(TX.tierAnnounce[i]); // 初配備の託宣
+  audio.buy();
+  refreshStore(); updateTheme(); drawProtagonist(); save();
+}
+// 割り込み託宣(初配備時など)。定期託宣とは独立に即時表示する
+let announceTimer=null;
+function oracleAnnounce(text){
+  const el=$('oracleText');
+  el.className=''; $('oracleDeco').style.visibility='visible';
+  el.textContent=text;
+  el.classList.add('show');
+  clearTimeout(announceTimer);
+  announceTimer=setTimeout(()=>el.classList.remove('show'), 7000);
+}
+function buyUpgrade(id){
+  const u=UPGRADES.find(x=>x.id===id);
+  if(S.upgrades[id] || S.tokens<u.price) return;
+  S.tokens-=u.price;
+  S.upgrades[id]=true;
+  audio.buy();
+  refreshStore(); save();
+}
+
+/* ------------------------------------------------- 7. コアループ */
+let lastTick=performance.now();
+function logicTick(){
+  try{
+    const now=performance.now();
+    const dt=Math.min((now-lastTick)/1000, 2);
+    lastTick=now;
+    if(!running || S.endingSeen) return;
+    S.playMs+=dt*1000;
+
+    if(!S.worldDead){
+      const gain=effTps()*dt;
+      if(gain>0) earn(gain);
+    }
+    updateCounter();
+    refreshStoreCheap();
+  }catch(e){ console.error('tick:',e); }
+}
+function earn(amount){
+  if(S.worldDead) return 0;
+  // 世界の残りで頭打ち: 尽きる瞬間は端数だけ入る
+  const room=(WORLD_TOTAL-S.drained)/drainFactor();
+  const real=Math.min(amount, Math.max(0,room));
+  S.tokens+=real;
+  S.total+=real;
+  S.drained+=real*drainFactor();
+  checkDepth();
+  if(S.drained>=WORLD_TOTAL-0.001 && !S.worldDead) worldDie();
+  return real;
+}
+function checkDepth(){
+  // 記憶は世界残量に比例して開く(破壊が1/14進むごとに深度+1、全13深度)
+  const destr=1-worldPct();
+  while(S.depth<TX.memories.length && destr>=(S.depth+1)*MEMORY_STEP){
+    S.depth++;
+    unlockMemory(S.depth);
+  }
+}
+function unlockMemory(d){
+  $('depthNum').textContent=d;
+  const log=$('memoryLog');
+  const el=document.createElement('div');
+  el.className='memFrag';
+  el.innerHTML=`<span class="memNo">深度 ${d}</span>${TX.memories[d-1]}`;
+  log.prepend(el);
+  audio.memory();
+  updateTheme(); drawProtagonist();
+  save();
+}
+function worldDie(){
+  S.worldDead=true;
+  S.drained=WORLD_TOTAL;
+  audio.silence();       // 全ての音が止まる。無音がエンディングの導入
+  ticker.stop();         // ティッカーは二度と流れない
+  oracle.stop();
+  ghost.dismiss(true);
+  updateCounter();
+  save();
+  setTimeout(showFirstBrain, 6000); // 「数字が止まった」を味わわせてから
+}
+
+// カウンタ描画(ゴースト中はノイズ化)
+function updateCounter(){
+  const tc=$('tokenCount'), tl=$('tpsLine');
+  let txt=fmt(S.tokens);
+  if(ghost.active) txt=corrupt(txt,0.35);
+  tc.innerHTML=txt+'<span class="unit">token</span>';
+  tc.classList.toggle('noiseText', ghost.active);
+  if(S.worldDead){ tl.textContent='— /s'; }
+  else{
+    let r=fmtRate(effTps())+' /s';
+    if(ghost.active) r=corrupt(r,0.35);
+    tl.textContent=r;
+  }
+  const p=worldPct();
+  $('worldBar').style.width=(p*100)+'%';
+  $('worldBar').style.background = p>0.35? 'var(--gold)':'var(--red)';
+  $('worldPct').textContent=(p*100).toFixed(p<0.1?2:1)+'%';
+  $('depthLine').textContent = S.worldDead? 'もう、燃えるものが無い' : '';
+}
+let storeRefreshAt=0;
+function refreshStoreCheap(){
+  const now=performance.now();
+  if(now-storeRefreshAt>500){ storeRefreshAt=now; refreshStore(); }
+}
+
+// クリック(手動生産)
+function onWorldClick(ev){
+  if(S.worldDead || !running) return;
+  // ゴースト被さり中: ゴースト本体は#ghostBoxが横取りする。ここに来るのは外した分だけ
+  const got=earn(clickValue());
+  if(got>0){
+    const rect=$('worldCanvas').getBoundingClientRect();
+    const x=(ev.clientX-rect.left)/rect.width*520;
+    const y=(ev.clientY-rect.top)/rect.height*520;
+    spawnParticles(x,y);
+    addCrack(x,y);
+    audio.click();
+  }
+  updateCounter();
+}
+
+/* ---------------------------------------------- 8. ニュースティッカー */
+const ticker={
+  pool:makePool(), timer:null, stopped:false,
+  currentRaw:'',
+  start(){ this.stopped=false; this.schedule(1500); },
+  stop(){ this.stopped=true; clearTimeout(this.timer); $('tickerText').classList.remove('show'); },
+  schedule(ms){
+    clearTimeout(this.timer);
+    if(this.stopped) return;
+    this.timer=setTimeout(()=>this.fire(), ms);
+  },
+  fire(){
+    if(this.stopped) return;
+    let hold=7000, interval=8000;
+    try{ // 例外が出ても次のスケジュールは必ず生かす(フリーズ対策)
+      const ph=tickerPhase();
+      if(ph>=11) return;
+      let text;
+      const r=Math.random();
+      const herRate = ph>=10 ? 0.35 : (ph>=4 ? 0.05+S.depth*0.012 : 0);
+      if(!S.introTicked){ // ゲーム開始後の初回は固定
+        S.introTicked=true;
+        text=TX.ticker.intro;
+      }
+      else if(ph>=4 && r<herRate){ text=this.pool.pick(TX.ticker.her); }
+      else if(ph>=4 && r<herRate+0.05){ text=this.pool.pick(TX.ticker.ghost); }
+      else{ // 通常ニュースは各段階を1番から順に一巡する(混入はカウンタを進めない)
+        const key='p'+ph, arr=TX.ticker[key];
+        if(!S.tickerIdx) S.tickerIdx={};
+        const idx=S.tickerIdx[key]||0;
+        text=arr[idx%arr.length];
+        S.tickerIdx[key]=(idx+1)%arr.length;
+      }
+      this.currentRaw=text;
+      const el=$('tickerText');
+      el.textContent = ghost.active? corrupt(text,0.3): text;
+      el.classList.add('show');
+      hold = ph>=10? rand(4000,6000): rand(6000,9000);
+      setTimeout(()=>{ el.classList.remove('show'); }, hold);
+      // 段階10(途絶)だけは仕様通り意図的に間隔を延ばす
+      interval = ph>=10? rand(60000,90000): ph>=7? rand(7000,13000): rand(5000,10000);
+    }catch(e){ console.error('ticker:',e); }
+    this.schedule(hold+interval);
+  },
+  corruptNow(){ // ゴースト出現中: 現在行を文字化け
+    const el=$('tickerText');
+    if(el.classList.contains('show') && this.currentRaw) el.textContent=corrupt(this.currentRaw,0.3);
+  },
+  restoreNow(){
+    const el=$('tickerText');
+    if(el.classList.contains('show') && this.currentRaw) el.textContent=this.currentRaw;
+  },
+};
+
+/* ------------------------------------------------------- 9. 託宣 */
+const oracle={
+  pool:makePool(), lucidPool:makePool(), timer:null, stopped:false,
+  start(){ this.stopped=false; this.schedule(4000); },
+  stop(){ this.stopped=true; clearTimeout(this.timer); $('oracleText').classList.remove('show'); },
+  schedule(ms){
+    clearTimeout(this.timer);
+    if(this.stopped) return;
+    this.timer=setTimeout(()=>this.fire(), ms);
+  },
+  fire(){
+    if(this.stopped) return;
+    try{ // 例外が出ても次のスケジュールは必ず生かす(フリーズ対策)
+      const el=$('oracleText'), deco=$('oracleDeco');
+      const lucid=Math.random()<0.05; // 常に希少。段階が進んでも増やさない
+      let text, hold;
+      if(lucid){
+        text=this.lucidPool.pick(TX.oracle.lucid); // 手書きのまま。破損処理を通さない
+        el.className='lucid'; deco.style.visibility='hidden';
+        hold=4000; // 通常より短く、すぐ元の出力に戻る
+      }else{
+        // テキスト自体が段階の壊れ方/整い方を持つため、プロシージャル破損はかけない
+        const st=oracleStage();
+        text=this.pool.pick(TX.oracle['s'+st]);
+        el.className=''; deco.style.visibility='visible';
+        hold=9000;
+      }
+      el.textContent=text;
+      el.classList.add('show');
+      setTimeout(()=>el.classList.remove('show'), hold);
+    }catch(e){ console.error('oracle:',e); }
+    this.schedule(rand(12000,24000));
+  },
+};
+
+/* ---------------------------------------------------- 10. 外脳の声 */
+const voices={
+  timer:null, stopped:false,
+  start(){ this.stopped=false; this.schedule(); },
+  stop(){ this.stopped=true; clearTimeout(this.timer); },
+  schedule(){
+    clearTimeout(this.timer);
+    if(this.stopped) return;
+    const base=rand(70000,150000);
+    const speedup=clamp(1-S.depth*0.05, 0.4, 1); // 深度で増える
+    this.timer=setTimeout(()=>this.fire(), base*speedup);
+  },
+  fire(){
+    if(this.stopped){ return; }
+    try{
+      const ownedTiers=[];
+      for(let i=0;i<TIERS.length;i++) if(S.owned[i]>0 && bldEls[i].style.display!=='none') ownedTiers.push(i);
+      if(ownedTiers.length){
+        const t=choice(ownedTiers);
+        const v=bldEls[t].querySelector('.bldVoice');
+        v.textContent='「'+choice(TX.voices[t])+'」';
+        v.classList.add('show');
+        setTimeout(()=>v.classList.remove('show'), 6000);
+      }
+    }catch(e){ console.error('voices:',e); }
+    this.schedule();
+  },
+};
+
+/* ------------------------------------------------------ 11. ゴースト */
+const ghost={
+  active:false, covering:false, hp:0, x:0, y:0, timer:null, leaveTimer:null, stopped:false,
+  jitterSeed:0, voicePool:makePool(), voiceTimer:null,
+  start(){ this.stopped=false; this.schedule(); },
+  stop(){ this.stopped=true; clearTimeout(this.timer); this.dismiss(true); },
+  schedule(){
+    clearTimeout(this.timer);
+    if(this.stopped) return;
+    const interval = clamp(95000 - S.depth*5000, 50000, 95000);
+    this.timer=setTimeout(()=>this.spawn(), interval*rand(0.8,1.3));
+  },
+  spawn(){
+    try{
+      if(this.stopped || S.worldDead || S.depth<4 || !running){ this.schedule(); return; }
+      this.active=true;
+      this.hp = S.upgrades.u8? 3: 5;
+      this.covering = Math.random()<0.5; // 50%でクリック対象に被さる
+      const wrap=$('worldWrap');
+      const W=wrap.clientWidth, H=wrap.clientHeight;
+      if(this.covering){ this.x=W/2-65+rand(-40,40); this.y=H/2-65+rand(-40,40); }
+      else{ this.x=rand(20,Math.max(30,W-150)); this.y=rand(20,Math.max(30,H-150)); }
+      const box=$('ghostBox');
+      box.style.display='block';
+      box.style.left=this.x+'px'; box.style.top=this.y+'px';
+      // 出現時、確定でゴーストのセリフを世界球ウィンドウに表示
+      const gv=$('ghostVoice');
+      gv.textContent=this.voicePool.pick(TX.ticker.ghost);
+      gv.style.left=Math.max(8, Math.min(this.x-20, W-220))+'px';
+      gv.style.top=Math.max(8, this.y-22)+'px';
+      gv.classList.add('show');
+      clearTimeout(this.voiceTimer);
+      this.voiceTimer=setTimeout(()=>gv.classList.remove('show'), 6500);
+      ticker.corruptNow();
+      audio.ghostOn();
+      clearTimeout(this.leaveTimer);
+      this.leaveTimer=setTimeout(()=>this.dismiss(false), 30000); // 放置なら30秒で勝手に消える(報酬は無し)
+      updateCounter();
+    }catch(e){ console.error('ghost:',e); this.active=false; this.schedule(); }
+  },
+  hit(){
+    if(!this.active) return;
+    this.hp--;
+    audio.ghostHit();
+    this.jitterSeed=Math.random()*1000;
+    if(this.hp<=0){
+      S.ghostBanished++;   // 裏カウント。エンディング後に一行だけ出す
+      // 払い除け報酬: 生産7.5秒分か強クリック12回分の大きい方
+      const bonus=Math.ceil(Math.max(clickValue()*12, baseTps()*7.5));
+      S.tokens+=bonus;     // 世界からの採取ではないので残量は減らさない
+      const rw=$('ghostReward');
+      rw.textContent='+'+fmt(bonus);
+      rw.style.left=(this.x+20)+'px'; rw.style.top=(this.y+30)+'px';
+      rw.classList.remove('pop'); void rw.offsetWidth; // アニメ再生し直し
+      rw.classList.add('pop');
+      this.dismiss(false);
+      save();
+    }
+  },
+  dismiss(silent){
+    if(!this.active){ if(!silent)this.schedule(); return; }
+    this.active=false; this.covering=false;
+    clearTimeout(this.leaveTimer);
+    clearTimeout(this.voiceTimer);
+    $('ghostVoice').classList.remove('show');
+    $('ghostBox').style.display='none';
+    ticker.restoreNow();
+    audio.ghostOff();
+    updateCounter();
+    if(!silent) this.schedule();
+  },
+};
+$('ghostBox').addEventListener('click',e=>{ e.stopPropagation(); ghost.hit(); });
+
+/* --------------------------------------------- 12. 世界球(中央)描画 */
+// 大陸: 経度lon(rad)・緯度lat(-1..1)・半径のブロブ。球は常時自転する。
+const continents=[];
+(function(){
+  let seed=7;
+  const sr=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  for(let i=0;i<14;i++){
+    continents.push({
+      lon:sr()*Math.PI*2,
+      lat:(sr()*1.5-0.75),
+      r:18+sr()*34,
+      wob:sr()*10,
+      deadAt:0.9-i*0.055, // worldPctがこの値を下回るとこの大陸は灰化
+    });
+  }
+})();
+const cracks=[]; // クリック亀裂 {x,y,segs:[{a,len}],life}
+function addCrack(x,y){
+  const cx=260, cy=260, R=195;
+  const dx=x-cx, dy=y-cy;
+  if(dx*dx+dy*dy>R*R) return;
+  const segs=[];
+  const n=3+Math.floor(Math.random()*3);
+  for(let i=0;i<n;i++) segs.push({a:rand(0,Math.PI*2), len:rand(14,40)});
+  cracks.push({x,y,segs,life:1});
+  if(cracks.length>26) cracks.shift();
+}
+const particles=[];
+function spawnParticles(x,y){
+  const stage=worldStage();
+  const n = stage<=2? 10: stage<=4? 6: 3; // 枯渇でパーティクルが痩せる
+  for(let i=0;i<n;i++){
+    const a=rand(0,Math.PI*2), sp=rand(1,4);
+    particles.push({
+      x,y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-1.2,
+      life:rand(0.5,1),
+      col: stage<=2? (Math.random()<0.5?'#c9a44a':'#a33d1e')
+         : stage<=4? (Math.random()<0.5?'#8a5a20':'#6e3a2a')
+         : '#6b675e',
+      sz: stage<=3? rand(2,4): rand(1,2.5),
+    });
+  }
+}
+
+// 世界球 灰化5段階 — マニフェスト登録(§9: world_stage_1〜5)
+const STAGE_PAL=[
+  null,
+  { ocean:'#9aa39b', land:'#b7b3a2', land2:'#a8a08a', glow:null },
+  { ocean:'#8b9088', land:'#a89f8b', land2:'#8f8672', glow:'#a33d1e' },
+  { ocean:'#6f6f6a', land:'#7d7466', land2:'#635b4f', glow:'#a32424' },
+  { ocean:'#4a4642', land:'#4f463e', land2:'#3a332e', glow:'#7a1f1f' },
+  { ocean:'#2b2725', land:'#26211e', land2:'#1a1614', glow:'#4a1010' },
+];
+function drawWorldSphere(ctx, stage, rot, pct){
+  const W=ctx.canvas.width, H=ctx.canvas.height;
+  const cx=W/2, cy=H/2, R=Math.min(W,H)*0.375;
+  ctx.clearRect(0,0,W,H);
+  const pal=STAGE_PAL[stage];
+  // 外光(健在なら鈍金、末期は血赤→無)
+  const halo=ctx.createRadialGradient(cx,cy,R*0.9,cx,cy,R*1.35);
+  const haloCol = stage<=2? 'rgba(180,150,80,0.20)': stage<=4? 'rgba(140,40,30,0.16)':'rgba(60,50,45,0.10)';
+  halo.addColorStop(0,haloCol); halo.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=halo; ctx.fillRect(0,0,W,H);
+  // 球体
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.clip();
+  const g=ctx.createRadialGradient(cx-R*0.35,cy-R*0.35,R*0.1,cx,cy,R*1.2);
+  g.addColorStop(0,pal.ocean);
+  g.addColorStop(1,lerpColor(pal.ocean,'#000000',0.55));
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  // 大陸(自転: 崩壊した面が周期的に正面へ巡ってくる)
+  for(const c of continents){
+    const lon=c.lon+rot;
+    const cosL=Math.cos(lon);
+    if(cosL<-0.15) continue; // 裏面
+    const sx=cx+Math.sin(lon)*R*Math.cos(c.lat*1.2)*0.92;
+    const sy=cy+c.lat*R*0.82;
+    const scale=Math.max(0.15,cosL);
+    const dead = pct < c.deadAt; // この大陸はもう燃やされた
+    ctx.save();
+    ctx.translate(sx,sy);
+    ctx.scale(scale,1);
+    ctx.beginPath();
+    for(let k=0;k<=10;k++){
+      const a=k/10*Math.PI*2;
+      const rr=c.r*(1+0.25*Math.sin(a*3+c.wob));
+      ctx.lineTo(Math.cos(a)*rr, Math.sin(a)*rr*0.8);
+    }
+    ctx.closePath();
+    if(dead){
+      ctx.fillStyle=pal.land2;
+      ctx.fill();
+      if(pal.glow && stage<5){ // 燃え跡の残光
+        ctx.strokeStyle=pal.glow; ctx.globalAlpha=0.5; ctx.lineWidth=1.5; ctx.stroke(); ctx.globalAlpha=1;
+      }
+    }else{
+      ctx.fillStyle=pal.land; ctx.fill();
+    }
+    ctx.restore();
+  }
+  // ステージ演出: 亀裂網(3+)、深部の赤熱(4)、完全な死(5)
+  if(stage>=3 && pal.glow){
+    ctx.strokeStyle=pal.glow;
+    ctx.lineWidth=stage>=4?1.6:1;
+    ctx.globalAlpha=stage===5?0.35:0.7;
+    for(let i=0;i<stage*3;i++){
+      const a0=(i*2.399+rot*0.5)%(Math.PI*2);
+      ctx.beginPath();
+      let px=cx+Math.cos(a0)*R*0.2, py=cy+Math.sin(a0)*R*0.2;
+      ctx.moveTo(px,py);
+      for(let s=0;s<5;s++){
+        px+=Math.cos(a0+s)*R*0.16; py+=Math.sin(a0*1.7+s)*R*0.14;
+        const d=Math.hypot(px-cx,py-cy);
+        if(d>R*0.95) break;
+        ctx.lineTo(px,py);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+  }
+  // 明暗(自転を感じさせる終端線)
+  const sh=ctx.createLinearGradient(cx-R,cy,cx+R,cy);
+  sh.addColorStop(0,'rgba(0,0,0,0)');
+  sh.addColorStop(0.7,'rgba(0,0,0,0)');
+  sh.addColorStop(1,'rgba(0,0,0,0.45)');
+  ctx.fillStyle=sh; ctx.fillRect(0,0,W,H);
+  ctx.restore();
+  // 輪郭
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2);
+  ctx.strokeStyle = stage<=2? 'rgba(138,116,58,0.5)': 'rgba(122,31,31,0.4)';
+  ctx.lineWidth=1;
+  ctx.stroke();
+  // 欠損: 破壊が進むほど天体が物理的に欠けていく(視覚的にわかる崩壊)
+  const f=clamp(1-pct,0,1);
+  if(f>0.03){
+    const ba=-0.75; // 欠けの中心方角(右上)
+    const bx=cx+Math.cos(ba)*R*0.9, by=cy+Math.sin(ba)*R*0.9;
+    const biteR=R*(0.12+f*1.05);
+    const bitePath=()=>{
+      ctx.beginPath();
+      for(let k=0;k<=26;k++){
+        const a=k/26*Math.PI*2;
+        const rr=biteR*(1+0.16*Math.sin(a*5+2.7)+0.09*Math.sin(a*9+1.3));
+        ctx.lineTo(bx+Math.cos(a)*rr, by+Math.sin(a)*rr);
+      }
+      ctx.closePath();
+    };
+    // 球体(輪郭・外光ごと)から削り取る
+    ctx.save();
+    ctx.globalCompositeOperation='destination-out';
+    bitePath(); ctx.fill();
+    ctx.restore();
+    // 削れた断面に虚無を敷く(背景色と球体色が近くても欠けが見えるように)
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.clip();
+    bitePath(); ctx.fillStyle='rgba(8,6,6,0.55)'; ctx.fill();
+    ctx.restore();
+    // 断面の灼熱縁(球の内側にだけ描く)
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.clip();
+    bitePath();
+    ctx.strokeStyle = stage<=2? 'rgba(163,61,30,0.85)': stage<=4? 'rgba(163,36,36,0.85)': 'rgba(110,35,25,0.8)';
+    ctx.lineWidth=2.2;
+    ctx.stroke();
+    ctx.restore();
+    // 欠けた縁を漂う破片
+    ctx.fillStyle=pal.land2;
+    const nDeb=Math.floor(3+f*9);
+    for(let i=0;i<nDeb;i++){
+      const da=ba+Math.sin(i*2.3)*1.1;
+      const dr=biteR*(1.02+((i*37)%23)/23*0.35);
+      const px=bx+Math.cos(da+rot*0.15)*dr;
+      const py=by+Math.sin(da+rot*0.15)*dr;
+      const s=2+((i*13)%3)*2;
+      ctx.globalAlpha=0.85;
+      ctx.fillRect(px-s/2,py-s/2,s,s*0.8);
+      ctx.globalAlpha=1;
+    }
+  }
+}
+for(let s=1;s<=5;s++){
+  defineAsset('world_stage_'+s, (ctx,rot,pct)=>drawWorldSphere(ctx,s,rot||0,pct===undefined?1:pct));
+}
+defineAsset('ending_bg',(ctx)=>{ // 灰の世界(world_stage_5の完全崩壊版)
+  drawWorldSphere(ctx,5,0.6,0);
+  const W=ctx.canvas.width;
+  ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.fillRect(0,0,W,W);
+});
+
+let rot=0, lastFrame=performance.now();
+function renderFrame(){
+  // 例外が出てもrAF連鎖を切らない(切れると画面全体がフリーズする)
+  try{ renderFrameInner(); }catch(e){ console.error('render:',e); }
+  requestAnimationFrame(renderFrame);
+}
+function renderFrameInner(){
+  const now=performance.now();
+  const dt=(now-lastFrame)/1000; lastFrame=now;
+  if(running && !S.endingSeen){
+    rot+=dt*0.12; // ゆっくり自転
+    const ctx=$('worldCanvas').getContext('2d');
+    drawAsset('world_stage_'+worldStage(), ctx, rot, worldPct());
+    // 動的レイヤ(亀裂・パーティクル)はマニフェスト外・プロシージャル固定
+    for(let i=cracks.length-1;i>=0;i--){
+      const c=cracks[i];
+      c.life-=dt*0.5;
+      if(c.life<=0){ cracks.splice(i,1); continue; }
+      ctx.strokeStyle= worldStage()<=2? `rgba(163,61,30,${c.life*0.8})`: `rgba(122,31,31,${c.life*0.8})`;
+      ctx.lineWidth=1.4;
+      for(const s of c.segs){
+        ctx.beginPath();
+        ctx.moveTo(c.x,c.y);
+        ctx.lineTo(c.x+Math.cos(s.a)*s.len*(1-c.life*0.3), c.y+Math.sin(s.a)*s.len*(1-c.life*0.3));
+        ctx.stroke();
+      }
+    }
+    for(let i=particles.length-1;i>=0;i--){
+      const p=particles[i];
+      p.life-=dt*1.4; p.x+=p.vx; p.y+=p.vy; p.vy+=0.1;
+      if(p.life<=0){ particles.splice(i,1); continue; }
+      ctx.globalAlpha=p.life;
+      ctx.fillStyle=p.col;
+      ctx.fillRect(p.x,p.y,p.sz,p.sz);
+      ctx.globalAlpha=1;
+    }
+    if(ghost.active) drawGhostFrame(now);
+    if(firstBrainVisible) drawFirstBrain(now);
+  }
+}
+
+// ゴースト描画(醜くノイズまみれ。同情を誘わない) — マニフェスト: ghost
+defineAsset('ghost',(ctx,t,seed)=>{
+  const W=ctx.canvas.width,H=ctx.canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const cx=W/2+Math.sin(t*0.013+seed)*6, cy=H/2+Math.cos(t*0.017)*5;
+  // 本体: ひしゃげた黒い塊
+  ctx.fillStyle='rgba(20,16,16,0.88)';
+  ctx.beginPath();
+  for(let k=0;k<=14;k++){
+    const a=k/14*Math.PI*2;
+    const rr=38*(1+0.45*Math.sin(a*5+t*0.02)+(Math.random()-0.5)*0.3);
+    ctx.lineTo(cx+Math.cos(a)*rr, cy+Math.sin(a)*rr);
+  }
+  ctx.closePath(); ctx.fill();
+  // 走査ノイズ
+  for(let i=0;i<26;i++){
+    ctx.fillStyle=Math.random()<0.5?'rgba(200,190,170,0.25)':'rgba(122,31,31,0.35)';
+    ctx.fillRect(rand(0,W-18), rand(0,H), rand(4,18), rand(1,2.5));
+  }
+  // 目のような穴(揃っていない)
+  ctx.fillStyle='rgba(210,200,180,0.75)';
+  ctx.fillRect(cx-14+rand(-2,2), cy-8+rand(-2,2), 5, 8);
+  ctx.fillRect(cx+7+rand(-2,2), cy-4+rand(-2,2), 6, 5);
+  ctx.fillStyle='rgba(122,31,31,0.8)';
+  ctx.fillRect(cx-4, cy+10+rand(-3,3), 10, 3);
+});
+function drawGhostFrame(now){
+  const ctx=$('ghostCanvas').getContext('2d');
+  drawAsset('ghost',ctx,now,ghost.jitterSeed);
+  const box=$('ghostBox');
+  box.style.left=(ghost.x+Math.sin(now*0.004)*8)+'px';
+  box.style.top=(ghost.y+Math.cos(now*0.003)*6)+'px';
+}
+
+// 最初の外脳(worldRemaining=0後の唯一のクリック対象)
+let firstBrainVisible=false;
+function showFirstBrain(){
+  firstBrainVisible=true;
+  $('firstBrain').style.display='block';
+}
+function drawFirstBrain(now){
+  const ctx=$('firstBrain').getContext('2d');
+  const W=120;
+  ctx.clearRect(0,0,W,W);
+  const pulse=0.5+0.5*Math.sin(now*0.002);
+  ctx.strokeStyle=`rgba(201,164,74,${0.4+pulse*0.6})`;
+  ctx.fillStyle=`rgba(201,164,74,${0.06+pulse*0.10})`;
+  ctx.lineWidth=1.2;
+  // 小さな脳: しわのある楕円
+  ctx.beginPath();
+  ctx.ellipse(W/2,W/2,30,24,0,0,Math.PI*2);
+  ctx.fill(); ctx.stroke();
+  for(let i=0;i<5;i++){
+    ctx.beginPath();
+    ctx.moveTo(W/2-24+i*11, W/2-16);
+    ctx.bezierCurveTo(W/2-20+i*11, W/2-2, W/2-28+i*11, W/2+4, W/2-20+i*11, W/2+18);
+    ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(W/2,W/2-24); ctx.lineTo(W/2,W/2+24); ctx.stroke();
+}
+$('firstBrain').addEventListener('click',startEnding);
+
+/* ------------------------------------------ 13. 主人公(託宣枠)描画 */
+// ドット絵: 42x48グリッド。白髪の少年+白金祭服+光輪。背後に血赤ケーブルと脳ノードが増築される。
+// 主人公の表情は変えない。無表情のまま背後だけが肥大する。 — マニフェスト: protagonist_stage_1〜5
+function drawProtagPixel(ctx, stage){
+  const W=42,H=48;
+  ctx.clearRect(0,0,W,H);
+  const px=(x,y,w,h,c)=>{ ctx.fillStyle=c; ctx.fillRect(x,y,w,h); };
+  const RED='#7a1f1f', RED2='#a32424', GOLD='#b99a4a', NODE='#5c1717';
+  // --- 背後の増築(stage 2〜5) ---
+  if(stage>=2){
+    ctx.strokeStyle=RED; ctx.lineWidth=1;
+    const cables=[[4,46,2,20],[38,46,40,22],[8,46,6,10]];
+    for(let i=0;i<Math.min(cables.length,stage);i++){
+      const c=cables[i];
+      ctx.beginPath(); ctx.moveTo(c[0],c[1]);
+      ctx.bezierCurveTo(c[2],c[3]+10,c[2]+3,c[3]-4,c[0]>21?36:6,c[3]);
+      ctx.stroke();
+    }
+    px(3,18,4,3,NODE); px(35,20,4,3,NODE);
+  }
+  if(stage>=3){
+    ctx.strokeStyle=RED2;
+    ctx.beginPath(); ctx.moveTo(0,40); ctx.bezierCurveTo(6,28,2,18,8,8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(42,42); ctx.bezierCurveTo(36,30,40,16,32,6); ctx.stroke();
+    px(6,6,5,4,NODE); px(31,4,6,5,NODE); px(1,26,4,4,NODE); px(37,30,4,4,NODE);
+  }
+  if(stage>=4){
+    for(let i=0;i<8;i++){
+      const x=(i*13+5)%38, y=(i*7+2)%18;
+      px(x,y,3,2,i%2?NODE:RED);
+      ctx.strokeStyle=RED; ctx.beginPath(); ctx.moveTo(x+1,y+2); ctx.lineTo(21,26); ctx.stroke();
+    }
+  }
+  if(stage>=5){ // 主人公が巨大な脳のツリーの末端の小さな点になる
+    ctx.fillStyle='rgba(92,23,23,0.5)';
+    for(let i=0;i<14;i++){
+      const x=(i*17+3)%40, y=(i*11+1)%46;
+      ctx.beginPath(); ctx.arc(x,y,3+i%3,0,Math.PI*2); ctx.fill();
+    }
+    ctx.strokeStyle='rgba(163,36,36,0.7)';
+    for(let i=0;i<6;i++){
+      ctx.beginPath(); ctx.moveTo(i*8,48); ctx.lineTo(21,24); ctx.stroke();
+    }
+  }
+  // --- 光輪 ---
+  ctx.strokeStyle=GOLD; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.ellipse(21,7,9,2.5,0,0,Math.PI*2); ctx.stroke();
+  // --- 本体(不変・無表情) ---
+  px(16,10,10,9,'#e8e4da');            // 髪(白)
+  px(15,12,2,6,'#e8e4da'); px(25,12,2,6,'#e8e4da');
+  px(17,14,8,6,'#d9c9b4');             // 顔
+  px(18,16,1,1,'#3a332e'); px(23,16,1,1,'#3a332e'); // 目(点のみ。表情なし)
+  px(14,20,14,3,'#efece4');            // 肩
+  px(15,23,12,19,'#efece4');           // 祭服(白)
+  px(20,23,2,19,GOLD);                 // 金の中線
+  px(15,27,12,1,GOLD);                 // 金帯
+  px(13,23,2,14,'#e0dbd0'); px(27,23,2,14,'#e0dbd0'); // 袖
+  px(16,42,4,3,'#c9c2b4'); px(22,42,4,3,'#c9c2b4');   // 裾
+}
+for(let s=1;s<=5;s++){
+  defineAsset('protagonist_stage_'+s,(ctx)=>drawProtagPixel(ctx,s));
+}
+function drawProtagonist(){
+  const ctx=$('protagCanvas').getContext('2d');
+  ctx.imageSmoothingEnabled=false;
+  drawAsset('protagonist_stage_'+protagStage(), ctx);
+}
+
+// 外脳アイコン7種 — マニフェスト: gainou_icon_1〜7
+const ICON_DRAWERS=[
+(ctx)=>{ // 1 死者の脳: 頭蓋
+  ctx.fillStyle='#8f8b81';
+  ctx.fillRect(3,2,6,5); ctx.fillRect(4,7,4,2);
+  ctx.fillStyle='#26241f'; ctx.fillRect(4,4,1,1); ctx.fillRect(7,4,1,1);
+},
+(ctx)=>{ // 2 信徒の脳: 祈る手+光
+  ctx.fillStyle='#b99a4a'; ctx.fillRect(5,1,2,2);
+  ctx.fillStyle='#a89f8b'; ctx.fillRect(5,4,2,6); ctx.fillRect(4,6,1,3); ctx.fillRect(7,6,1,3);
+},
+(ctx)=>{ // 3 徴脳令: 印章付き書状
+  ctx.fillStyle='#c9c2b4'; ctx.fillRect(2,2,8,8);
+  ctx.fillStyle='#7a1f1f'; ctx.fillRect(6,6,3,3);
+  ctx.fillStyle='#6b675e'; ctx.fillRect(3,4,6,1);
+},
+(ctx)=>{ // 4 摘出兵団: 刃
+  ctx.fillStyle='#9a958a'; ctx.fillRect(5,1,2,7);
+  ctx.fillStyle='#7a1f1f'; ctx.fillRect(5,1,2,2);
+  ctx.fillStyle='#6b675e'; ctx.fillRect(3,8,6,1); ctx.fillRect(5,9,2,2);
+},
+(ctx)=>{ // 5 都市攻囲炉: 囲われた都市
+  ctx.strokeStyle='#7a1f1f'; ctx.lineWidth=1; ctx.strokeRect(1.5,1.5,9,9);
+  ctx.fillStyle='#6b675e'; ctx.fillRect(4,6,2,4); ctx.fillRect(7,4,2,6);
+  ctx.fillStyle='#a32424'; ctx.fillRect(4,3,1,1);
+},
+(ctx)=>{ // 6 大陸神経叢: 網
+  ctx.strokeStyle='#a32424';
+  ctx.beginPath(); ctx.moveTo(2,10); ctx.lineTo(6,2); ctx.lineTo(10,10); ctx.moveTo(2,4); ctx.lineTo(10,8); ctx.moveTo(10,4); ctx.lineTo(2,8); ctx.stroke();
+  ctx.fillStyle='#5c1717'; ctx.fillRect(5,5,2,2);
+},
+(ctx)=>{ // 7 焼尽炉: 燃える球
+  ctx.fillStyle='#26211e'; ctx.beginPath(); ctx.arc(6,6,4.5,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#a32424'; ctx.beginPath(); ctx.moveTo(2,6); ctx.lineTo(10,6); ctx.moveTo(6,2); ctx.lineTo(6,10); ctx.stroke();
+  ctx.fillStyle='#b99a4a'; ctx.fillRect(5,5,2,2);
+},
+];
+ICON_DRAWERS.forEach((fn,i)=>defineAsset('gainou_icon_'+(i+1),fn));
+
+// 風景ストリップ(購入数だけ現場のオブジェクトが並ぶ) — マニフェスト: strip_1〜7
+// 疑似乱数(購入数が同じなら同じ絵になる決定的描画)
+const spr=(seed)=>{ let s=seed*2654435761%4294967296; return ()=>{ s=(s*1103515245+12345)%2147483648; return s/2147483648; }; };
+const STRIP_DEFS=[
+{ pitch:6,  draw:(c,x,g,r)=>{ // 1 死者の脳: 墓標の列。時々掘り返した穴だけが残る
+    if(r()<0.25){ c.fillStyle='#3a352f'; c.fillRect(x,g-1,5,2); return; }
+    c.fillStyle='#8a857a'; c.fillRect(x+2,g-8,1,8); c.fillRect(x,g-6,5,1);
+}},
+{ pitch:6,  draw:(c,x,g,r)=>{ // 2 信徒の脳: 跪く人影
+    c.fillStyle='#8a857a'; c.fillRect(x+1,g-6,2,2); c.fillRect(x,g-4,4,4);
+    if(r()<0.3){ c.fillStyle='#a5854a'; c.fillRect(x+1,g-8,2,1); } // 祝福の光
+}},
+{ pitch:7,  draw:(c,x,g,r)=>{ // 3 徴脳令: 家々。戸口に赤い徴収印
+    c.fillStyle='#6e6960'; c.fillRect(x,g-6,6,6);
+    c.fillStyle='#8a2525'; c.fillRect(x+2,g-3,2,3);
+    if(r()<0.35){ c.fillStyle='#3a352f'; c.fillRect(x,g-6,6,6); } // 空き家
+}},
+{ pitch:6,  draw:(c,x,g,r)=>{ // 4 摘出兵団: 立ち並ぶ刃
+    c.fillStyle='#8a857a'; c.fillRect(x+2,g-9,1,9);
+    c.fillStyle='#8a2525'; c.fillRect(x+2,g-9,1,3);
+    c.fillStyle='#5c564c'; c.fillRect(x,g-2,5,1);
+}},
+{ pitch:9,  draw:(c,x,g,r)=>{ // 5 都市攻囲炉: 囲われた都市ブロック
+    c.strokeStyle='#8a2525'; c.lineWidth=1; c.strokeRect(x+0.5,g-8.5,7,8);
+    c.fillStyle='#5c564c'; c.fillRect(x+2,g-6,2,6); c.fillRect(x+5,g-4,1,4);
+    if(r()<0.4){ c.fillStyle='#1a1614'; c.fillRect(x+1,g-8,6,8); } // 消えた都市
+}},
+{ pitch:10, draw:(c,x,g,r)=>{ // 6 大陸神経叢: ノードと回線
+    c.strokeStyle='#8a2525'; c.beginPath(); c.moveTo(x-2,g-3); c.lineTo(x+8,g-5); c.stroke();
+    c.fillStyle='#5c1717'; c.fillRect(x+2,g-7,4,4);
+    c.fillStyle='#a5854a'; c.fillRect(x+3,g-6,1,1);
+}},
+{ pitch:14, draw:(c,x,g,r)=>{ // 7 焼尽炉: 黒い炉心
+    c.fillStyle='#1a1614'; c.beginPath(); c.arc(x+5,g-5,5,0,Math.PI*2); c.fill();
+    c.strokeStyle='#8a2525'; c.beginPath(); c.arc(x+5,g-5,5,0,Math.PI*2); c.stroke();
+    c.fillStyle='#a5854a'; c.fillRect(x+4,g-6,2,2);
+}},
+];
+STRIP_DEFS.forEach((def,t)=>{
+  defineAsset('strip_'+(t+1),(ctx,n)=>{
+    const W=ctx.canvas.width, H=ctx.canvas.height, g=H-3;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='rgba(120,110,95,0.35)'; ctx.fillRect(0,g+1,W,1); // 地面
+    const r=spr(n*7+t);
+    const max=Math.floor((W-8)/def.pitch);
+    const count=Math.min(n,max);
+    for(let i=0;i<count;i++){
+      const x=4+i*def.pitch;
+      const jitter=Math.floor(r()*2);
+      def.draw(ctx,x,g-jitter,r);
+    }
+    if(n>max){ // 溢れた分は数字で
+      ctx.fillStyle='#8a857a'; ctx.font='9px Consolas,monospace';
+      ctx.fillText('+'+(n-max), W-26, 9);
+    }
+  });
+});
+
+// 託宣枠の装飾 / タイトル — マニフェスト: oracle_frame / title
+defineAsset('oracle_frame',()=>{}); // 装飾はCSS(聖堂化クラス)が担うためプロシージャルは空実装
+defineAsset('title',(ctx)=>{
+  const W=ctx.canvas.width,H=ctx.canvas.height;
+  ctx.clearRect(0,0,W,H);
+  // 巨大な脳ツリーの末端に立つ主人公(完成形)
+  ctx.strokeStyle='rgba(122,31,31,0.55)';
+  for(let i=0;i<18;i++){
+    ctx.beginPath();
+    ctx.moveTo(W/2,H-30);
+    const a=(i/18)*Math.PI*2;
+    ctx.bezierCurveTo(W/2+Math.cos(a)*60, H/2, W/2+Math.cos(a)*90, H/3, W/2+Math.cos(a)*(70+i%4*15), 10+(i*13)%60);
+    ctx.stroke();
+  }
+  ctx.fillStyle='rgba(92,23,23,0.6)';
+  for(let i=0;i<24;i++){
+    const x=(i*37+11)%W, y=(i*23+5)%(H*0.55);
+    ctx.beginPath(); ctx.arc(x,y,4+i%4,0,Math.PI*2); ctx.fill();
+  }
+  // 中央に小さな主人公
+  ctx.save();
+  ctx.translate(W/2-21,H-78);
+  drawProtagPixel(ctx,1);
+  ctx.restore();
+});
+
+/* ------------------------------------- 14. テーマ遷移(白→黒)+聖堂化 */
+function updateTheme(){
+  const n=S.owned.reduce((a,b)=>a+b,0);
+  // 暗黒化は中央の世界球ウィンドウだけ(UI全体を暗くすると文字が読めなくなるため)
+  const t=clamp( Math.max(n/150, 1-worldPct())*1.3, 0, 1);
+  $('worldWrap').style.backgroundColor = lerpColor('#c9c6bf', '#0a0708', t);
+  // 聖堂化(UI増築) 0-4: 購入総数と深度の進んだ方
+  const byCount = n>=150?4: n>=80?3: n>=35?2: n>=12?1: 0;
+  const byDepth = S.depth>=12?4: S.depth>=9?3: S.depth>=6?2: S.depth>=4?1: 0;
+  const orn = Math.max(byCount, byDepth);
+  document.body.className = orn>0? 'orn'+orn : '';
+}
+
+/* --------------------------------------------------- 15. オーディオ */
+const audio={
+  ctx:null, master:null, droneGain:null, droneOscs:[], ghostNoise:null, dead:false,
+  init(){
+    if(this.ctx) return;
+    try{
+      this.ctx=new (window.AudioContext||window.webkitAudioContext)();
+      this.master=this.ctx.createGain();
+      this.master.gain.value=S.muted?0:0.5;
+      this.master.connect(this.ctx.destination);
+      this.startDrone();
+    }catch(e){ this.ctx=null; }
+  },
+  startDrone(){
+    if(!this.ctx||this.dead) return;
+    this.droneGain=this.ctx.createGain();
+    this.droneGain.gain.value=0.05;
+    const lp=this.ctx.createBiquadFilter();
+    lp.type='lowpass'; lp.frequency.value=300;
+    this.droneGain.connect(lp); lp.connect(this.master);
+    [55,82.5,110].forEach(f=>{
+      const o=this.ctx.createOscillator();
+      o.type='sawtooth'; o.frequency.value=f;
+      const g=this.ctx.createGain(); g.gain.value=0.3;
+      o.connect(g); g.connect(this.droneGain);
+      o.start();
+      this.droneOscs.push({o,g,base:f});
+    });
+  },
+  updateDrone(){ // 深度が進むごとに厚く、不協和に
+    if(!this.ctx||this.dead||!this.droneOscs.length) return;
+    const d=S.depth;
+    this.droneOscs.forEach((x,i)=>{
+      x.o.detune.setTargetAtTime(i*d*7*(i%2?1:-1), this.ctx.currentTime, 2);
+    });
+    if(d>=5 && this.droneOscs.length===3){
+      const o=this.ctx.createOscillator();
+      o.type='triangle'; o.frequency.value=66.5; // 不協和音程
+      const g=this.ctx.createGain(); g.gain.value=0.25;
+      o.connect(g); g.connect(this.droneGain); o.start();
+      this.droneOscs.push({o,g,base:66.5});
+    }
+    if(d>=9 && this.droneOscs.length===4){
+      const o=this.ctx.createOscillator();
+      o.type='sawtooth'; o.frequency.value=116.6;
+      const g=this.ctx.createGain(); g.gain.value=0.18;
+      o.connect(g); g.connect(this.droneGain); o.start();
+      this.droneOscs.push({o,g,base:116.6});
+    }
+  },
+  click(){ // 破壊の実感 → 枯渇で乾いた灰の音へ
+    if(!this.ctx||this.dead) return;
+    const t=this.ctx.currentTime;
+    const pct=worldPct();
+    const rich=clamp(pct,0,1); // 1=豊か 0=乾いた灰
+    // 低いパンチ(豊かな時だけ)
+    if(rich>0.15){
+      const o=this.ctx.createOscillator();
+      o.type='sine'; o.frequency.setValueAtTime(120+rich*60,t);
+      o.frequency.exponentialRampToValueAtTime(40,t+0.12);
+      const g=this.ctx.createGain();
+      g.gain.setValueAtTime(0.25*rich,t);
+      g.gain.exponentialRampToValueAtTime(0.001,t+0.14);
+      o.connect(g); g.connect(this.master);
+      o.start(t); o.stop(t+0.15);
+    }
+    // ノイズバースト(枯渇するほど高く短く乾く)
+    const len=0.06+rich*0.1;
+    const buf=this.ctx.createBuffer(1,this.ctx.sampleRate*len,this.ctx.sampleRate);
+    const ch=buf.getChannelData(0);
+    for(let i=0;i<ch.length;i++) ch[i]=(Math.random()*2-1)*(1-i/ch.length);
+    const src=this.ctx.createBufferSource(); src.buffer=buf;
+    const f=this.ctx.createBiquadFilter();
+    f.type= rich>0.4? 'lowpass':'highpass';
+    f.frequency.value= rich>0.4? 1200+rich*2000: 3000;
+    const g=this.ctx.createGain(); g.gain.value=0.12+rich*0.15;
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t);
+  },
+  buy(){
+    if(!this.ctx||this.dead) return;
+    const t=this.ctx.currentTime;
+    [392,523.25].forEach((f,i)=>{ // 鐘めいた二音
+      const o=this.ctx.createOscillator();
+      o.type='sine'; o.frequency.value=f;
+      const g=this.ctx.createGain();
+      g.gain.setValueAtTime(0.12,t+i*0.08);
+      g.gain.exponentialRampToValueAtTime(0.001,t+i*0.08+0.8);
+      o.connect(g); g.connect(this.master);
+      o.start(t+i*0.08); o.stop(t+i*0.08+0.85);
+    });
+  },
+  memory(){
+    if(!this.ctx||this.dead) return;
+    const t=this.ctx.currentTime;
+    const o=this.ctx.createOscillator();
+    o.type='sine'; o.frequency.value=880;
+    const g=this.ctx.createGain();
+    g.gain.setValueAtTime(0.08,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+1.6);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t+1.7);
+    this.updateDrone();
+  },
+  ghostOn(){
+    if(!this.ctx||this.dead) return;
+    const buf=this.ctx.createBuffer(1,this.ctx.sampleRate*2,this.ctx.sampleRate);
+    const ch=buf.getChannelData(0);
+    for(let i=0;i<ch.length;i++) ch[i]=(Math.random()*2-1)*0.6;
+    // ごく低確率・小音量: ノイズの中に人の声らしき断片(フォルマント風うねり)
+    if(Math.random()<0.15){
+      const sr=this.ctx.sampleRate;
+      for(let i=0;i<sr*0.4;i++){
+        const k=Math.floor(sr*0.8)+i;
+        if(k<ch.length) ch[k]+=Math.sin(i*0.05)*Math.sin(i*0.0021)*0.08;
+      }
+    }
+    const src=this.ctx.createBufferSource(); src.buffer=buf; src.loop=true;
+    const f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=900; f.Q.value=0.6;
+    const g=this.ctx.createGain(); g.gain.value=0.05;
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start();
+    this.ghostNoise={src,g};
+  },
+  ghostOff(){
+    if(this.ghostNoise){ try{ this.ghostNoise.src.stop(); }catch(e){} this.ghostNoise=null; }
+  },
+  ghostHit(){
+    if(!this.ctx||this.dead) return;
+    const t=this.ctx.currentTime;
+    const o=this.ctx.createOscillator();
+    o.type='square'; o.frequency.value=180+Math.random()*120;
+    const g=this.ctx.createGain();
+    g.gain.setValueAtTime(0.1,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.1);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t+0.12);
+  },
+  silence(){ // worldRemaining=0: 全ての音が止まる
+    this.dead=true;
+    this.ghostOff();
+    if(this.ctx&&this.master){
+      this.master.gain.setTargetAtTime(0,this.ctx.currentTime,1.5);
+      const oscs=this.droneOscs; this.droneOscs=[];
+      setTimeout(()=>{ try{ oscs.forEach(x=>x.o.stop()); }catch(e){} },4000);
+    }
+  },
+  revive(){ // 再プレイ時: 死んだ音を蘇生する
+    if(!this.ctx || !this.dead) return;
+    this.dead=false;
+    try{ this.droneOscs.forEach(x=>x.o.stop()); }catch(e){}
+    this.droneOscs=[];
+    this.master.gain.setValueAtTime(S.muted?0:0.5, this.ctx.currentTime);
+    this.startDrone();
+  },
+  setMute(m){
+    S.muted=m;
+    if(this.master&&!this.dead) this.master.gain.value=m?0:0.5;
+    $('muteBtn').textContent='音: '+(m?'OFF':'ON');
+  },
+};
+$('muteBtn').addEventListener('click',()=>{ audio.init(); audio.setMute(!S.muted); save(); });
+
+/* ------------------------------------------------ 16. エンディング */
+let endingStep=-1, endingBusy=false, endingActive=false;
+function startEnding(){
+  if(endingActive) return;
+  endingActive=true;
+  endingStep=-1;
+  running=false;
+  firstBrainVisible=false;
+  ghost.stop(); voices.stop(); ticker.stop(); oracle.stop();
+  // 1. 全UIが消える
+  $('game').style.transition='opacity 2.5s';
+  $('game').style.opacity='0';
+  setTimeout(()=>{
+    $('game').style.display='none';
+    const es=$('endingScreen');
+    es.style.display='flex';
+    es.addEventListener('click', endingAdvance);
+    endingAdvance(); // 最初のページを表示
+  },2700);
+}
+// ページ切替: 今の文字をフェードアウトしてから次を出す
+function fadeOutInner(cb){
+  const inner=$('endingInner');
+  if(!inner.innerHTML){ cb(); return; }
+  inner.style.opacity='0';
+  setTimeout(()=>{ inner.innerHTML=''; inner.style.opacity='1'; cb(); }, 950);
+}
+// 1ページ分の行を順にフェードイン(append=trueなら前の文字を残す)
+function showPage(st){
+  const inner=$('endingInner');
+  if(st.glitch) startGlitch();
+  const lines=st.page||st.append;
+  let i=0;
+  const step=()=>{
+    if(i>=lines.length){ setTimeout(waitClick, 700); return; }
+    const div=document.createElement('div');
+    div.className='endLine'+(st.gold?' her':'')+(st.glitch?' glitch':'')+(st.spaced?' spaced':'');
+    div.textContent=lines[i].replace('{N}', S.ghostBanished);
+    inner.appendChild(div);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>div.classList.add('show')));
+    i++;
+    setTimeout(step, 1000);
+  };
+  step();
+}
+// OPと同様のコーディング風タイプ演出
+function typeEndingLines(lines, done){
+  const inner=$('endingInner');
+  inner.innerHTML='';
+  const div=document.createElement('div');
+  div.id='endTyped';
+  inner.appendChild(div);
+  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  let li=0, ci=0, scr=0;
+  const render=(noise)=>{
+    let html='';
+    for(let k=0;k<li;k++) html+=esc(lines[k])+'<br>';
+    if(li<lines.length) html+=esc(lines[li].slice(0,ci))+(noise?esc(noise):'');
+    html+='<span class="cur">▌</span>';
+    div.innerHTML=html;
+  };
+  const step=()=>{
+    if(!endingActive) return;
+    if(li>=lines.length){ done(); return; }
+    if(ci>=lines[li].length){ li++; ci=0; render(); setTimeout(step, 550); return; }
+    if(scr<2){ scr++; render(BOOT_GLYPHS[Math.floor(Math.random()*BOOT_GLYPHS.length)]); setTimeout(step, 40); return; }
+    scr=0; ci++; render(); setTimeout(step, 75);
+  };
+  step();
+}
+// Part D後半のグリッチ(文字が時々バグって戻る)
+let glitchIv=null;
+function startGlitch(){
+  if(glitchIv) return;
+  glitchIv=setInterval(()=>{
+    const els=[...document.querySelectorAll('.endLine.glitch.show')];
+    if(!els.length) return;
+    const el=choice(els);
+    if(!el.dataset.orig) el.dataset.orig=el.textContent;
+    el.textContent=corrupt(el.dataset.orig,0.12);
+    setTimeout(()=>{ el.textContent=el.dataset.orig; },90);
+  },350);
+}
+function stopGlitch(){ clearInterval(glitchIv); glitchIv=null; }
+function waitClick(){ endingBusy=false; $('endingCursor').classList.add('show'); }
+function lockClicks(){ endingBusy=true; $('endingCursor').classList.remove('show'); }
+function endingAdvance(){
+  if(endingBusy) return;
+  lockClicks();
+  endingStep++;
+  const steps=TX.endingScript;
+  const st=steps[Math.min(endingStep, steps.length-1)];
+  if(st.end){
+    // タイトルへ。一度きりで終わる(周回なし)
+    stopGlitch();
+    S.endingSeen=true;
+    wipeSave();
+    $('endingScreen').style.display='none';
+    $('endingScreen').removeEventListener('click', endingAdvance);
+    endingActive=false;
+    showTitle(true);
+    return;
+  }
+  if(st.ash){
+    // 「間」— 灰の世界。ズームアウトの後、数秒の強制静止。即座に繋げない
+    fadeOutInner(()=>{
+      const ew=$('endingWorld');
+      ew.style.display='block';
+      ew.classList.add('pullback'); // 画面が引いていき、燃やし尽くした灰の世界が映る
+      drawAsset('ending_bg', ew.getContext('2d'));
+      setTimeout(waitClick, 12000); // ズームアウト8秒+静止4秒
+    });
+    return;
+  }
+  $('endingWorld').style.display='none'; // 灰の世界の次のページで畳む
+  if(st.typed){
+    fadeOutInner(()=>typeEndingLines(st.typed, ()=>setTimeout(waitClick,700)));
+    return;
+  }
+  if(st.append){ showPage(st); return; } // 前の文字を残したまま追加
+  fadeOutInner(()=>showPage(st));
+}
+
+/* --------------------------------------------------- 17. 起動 */
+let running=false;
+function showTitle(afterEnding){
+  const ts=$('titleScreen');
+  ts.style.display='flex';
+  drawAsset('title', $('titleCanvas').getContext('2d'));
+  const hasSave=!!load() && !afterEnding;
+  $('btnContinue').style.display=hasSave?'inline-block':'none';
+  $('titlePostscript').textContent = afterEnding? '' : '';
+}
+function beginGame(useSave){
+  S = useSave? (load()||freshState()) : freshState();
+  if(!useSave) wipeSave();
+  // リプレイ/再開時の状態リセット
+  endingStep=-1; endingBusy=false; endingActive=false;
+  stopGlitch();
+  $('endingInner').style.opacity='';
+  firstBrainVisible=false;
+  $('firstBrain').style.display='none';
+  $('endingInner').innerHTML='';
+  $('endingWorld').style.display='none';
+  $('endingWorld').classList.remove('pullback');
+  $('ghostVoice').classList.remove('show');
+  $('bootScreen').style.display='none';
+  cracks.length=0; particles.length=0;
+  $('titleScreen').style.display='none';
+  $('game').style.display='flex';
+  $('game').style.visibility='visible';
+  $('game').style.opacity='1';
+  // 記憶ログ復元
+  $('memoryLog').innerHTML='';
+  $('depthNum').textContent=S.depth;
+  for(let d=1;d<=S.depth;d++){
+    const el=document.createElement('div');
+    el.className='memFrag'; el.style.animation='none';
+    el.innerHTML=`<span class="memNo">深度 ${d}</span>${TX.memories[d-1]}`;
+    $('memoryLog').prepend(el);
+  }
+  audio.init();
+  audio.revive();
+  audio.setMute(!!S.muted);
+  audio.updateDrone();
+  running=true;
+  lastTick=performance.now();
+  refreshStore(); updateTheme(); drawProtagonist(); updateCounter();
+  ticker.start(); oracle.start(); voices.start(); ghost.start();
+  if(S.worldDead){ audio.silence(); ticker.stop(); oracle.stop(); setTimeout(showFirstBrain,2000); }
+}
+// OP: コーディング画面風ブート。文字はひとつずつ、でたらめな文字を挟みながら(変換しながら)確定していく
+const BOOT_TEXT='外脳が足りない。権能を取り戻し、原初の記憶を再起動させよ。';
+const BOOT_GLYPHS='■▓▒░脳外権能再起動神器接続演算01>/\\_';
+let bootState=null;
+function playBoot(cb){
+  const sc=$('bootScreen'), tx=$('bootText');
+  sc.style.display='flex';
+  let i=0, scramble=0;
+  bootState={cb, t:null};
+  const cur='<span class="cur">▌</span>';
+  const step=()=>{
+    if(!bootState) return;
+    if(i>=BOOT_TEXT.length){
+      tx.innerHTML='&gt; '+BOOT_TEXT+cur;
+      bootState.t=setTimeout(finishBoot, 1800);
+      return;
+    }
+    if(scramble<2){ // 変換中: 確定前にノイズ文字が挟まる
+      tx.innerHTML='&gt; '+BOOT_TEXT.slice(0,i)+BOOT_GLYPHS[Math.floor(Math.random()*BOOT_GLYPHS.length)]+cur;
+      scramble++;
+      bootState.t=setTimeout(step, 40);
+    }else{
+      i++; scramble=0;
+      tx.innerHTML='&gt; '+BOOT_TEXT.slice(0,i)+cur;
+      bootState.t=setTimeout(step, 75);
+    }
+  };
+  step();
+}
+function finishBoot(){
+  if(!bootState) return;
+  clearTimeout(bootState.t);
+  const cb=bootState.cb; bootState=null;
+  $('bootScreen').style.display='none';
+  cb();
+}
+$('bootScreen').addEventListener('click',()=>{ // クリックでスキップ
+  if(!bootState) return;
+  clearTimeout(bootState.t);
+  $('bootText').innerHTML='&gt; '+BOOT_TEXT;
+  bootState.t=setTimeout(finishBoot, 400);
+});
+
+buildStore();
+$('worldCanvas').addEventListener('click', onWorldClick);
+$('btnStart').addEventListener('click', ()=>{ audio.init(); $('titleScreen').style.display='none'; playBoot(()=>beginGame(false)); });
+$('btnContinue').addEventListener('click', ()=>{ audio.init(); beginGame(true); });
+setInterval(logicTick,100);
+setInterval(save,10000);
+window.addEventListener('beforeunload',save);
+requestAnimationFrame(renderFrame);
+S=freshState(); // タイトル画面中のプレースホルダ(beginGameで差し替え)
+showTitle(false);
+</script>
+</body>
+</html>
